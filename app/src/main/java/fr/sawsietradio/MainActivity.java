@@ -108,8 +108,11 @@ public class MainActivity extends AppCompatActivity {
                 controller = controllerFuture.get();
                 controller.addListener(new Player.Listener() {
                     @Override public void onIsPlayingChanged(boolean playing) {
-                        playPause.setText(playing ? "Ⅱ   PAUSE" : "▶   ÉCOUTER");
-                        playbackStatus.setText(playing ? "EN DIRECT • CONNECTÉ" : "PRÊT À ÉCOUTER");
+                        playPause.setText(playing ? "Ⅱ   PAUSE" : "▶   LECTURE");
+                        if (playing && playbackStatus.getText().toString().equals("PRÊT À ÉCOUTER")) playbackStatus.setText("EN COURS DE LECTURE");
+                    }
+                    @Override public void onMediaItemTransition(MediaItem item, int reason) {
+                        if(item!=null && item.mediaMetadata.title!=null) nowPlaying.setText(item.mediaMetadata.title.toString());
                     }
                     @Override public void onPlayerError(PlaybackException error) {
                         playbackStatus.setText("ERREUR DE LECTURE");
@@ -275,6 +278,7 @@ public class MainActivity extends AppCompatActivity {
         stationContainer.removeAllViews();
         stationCount.setText(stations.size() + " RADIOS");
         for (RadioStation station : stations) {
+            if (!"RADIO".equals(station.group)) continue;
             LinearLayout card = new LinearLayout(this);
             card.setGravity(Gravity.CENTER_VERTICAL);
             card.setPadding(dp(12), dp(10), dp(10), dp(10));
@@ -381,6 +385,12 @@ public class MainActivity extends AppCompatActivity {
         if(mediaItems.isEmpty()) return;
         controller.setMediaItems(mediaItems,selected,0L); controller.prepare(); controller.play();
     }
+    private void playSingleStation(RadioStation station) {
+        if(controller==null)return;
+        nowPlaying.setText(station.name);playbackStatus.setText("LISTE M3U • "+station.group);
+        MediaMetadata md=new MediaMetadata.Builder().setTitle(station.name).setArtist(station.group).build();
+        controller.setMediaItem(new MediaItem.Builder().setUri(Uri.parse(station.url)).setMediaMetadata(md).build());controller.prepare();controller.play();
+    }
 
     private void togglePlayback() {
         if (controller == null) return;
@@ -449,11 +459,13 @@ public class MainActivity extends AppCompatActivity {
     }
     private String musicFolderName(String path) {
         if(path==null||path.trim().isEmpty()) return "Musique";
-        String p=path.replace("\\","/");
+        String p=path.replace("\\\\","/");
         while(p.endsWith("/")) p=p.substring(0,p.length()-1);
-        int slash=p.lastIndexOf("/");
-        String folder=slash>=0?p.substring(slash+1):p;
-        return folder.isEmpty()?"Musique":folder;
+        if(Build.VERSION.SDK_INT < 29) {
+            int slash=p.lastIndexOf("/"); if(slash>=0)p=p.substring(0,slash);
+            int storage=p.indexOf("/storage/"); if(storage>=0)p=p.substring(storage+1);
+        }
+        return p.isEmpty()?"Musique":p;
     }
     private void loadMusicCache() {
         musicCacheLoaded=true;
@@ -557,7 +569,7 @@ public class MainActivity extends AppCompatActivity {
         for(RadioStation st:channels)rows.add("▣  "+st.group+"  /  "+st.name);
         ListView list=new ListView(this);
         ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,rows);
-        list.setAdapter(adapter);list.setOnItemClickListener((p,v,pos,id)->playStation(channels.get(pos)));
+        list.setAdapter(adapter);list.setOnItemClickListener((p,v,pos,id)->playSingleStation(channels.get(pos)));
         layout.addView(list,new LinearLayout.LayoutParams(-1,dp(350)));
         if(channels.isEmpty())layout.addView(text("Aucune chaîne importée. Importe un fichier M3U pour afficher les chaînes ici.",13,MUTED,false));
         new AlertDialog.Builder(this).setTitle("▤  Bibliothèque M3U").setView(layout)
@@ -626,7 +638,7 @@ public class MainActivity extends AppCompatActivity {
             if (item.startsWith("#EXT-X-")) { hlsManifest = true; break; }
         }
         if (hlsManifest) {
-            result.add(new RadioStation("Flux M3U8", baseAddress));
+            result.add(new RadioStation("Flux M3U8", baseAddress, "M3U8"));
             return result;
         }
         for (String item : lines) {
