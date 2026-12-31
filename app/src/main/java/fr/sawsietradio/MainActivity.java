@@ -71,7 +71,7 @@ public class MainActivity extends AppCompatActivity {
     private final List<RadioStation> stations = new ArrayList<>();
     private final List<String> favorites = new ArrayList<>();
     private LinearLayout stationContainer;
-    private TextView nowPlaying, playPause, playbackStatus, stationCount;
+    private TextView nowPlaying, playPause, playbackStatus, stationCount, pageTitle, pageAction;
     private MediaController controller;
     private ListenableFuture<MediaController> controllerFuture;
     private SharedPreferences preferences;
@@ -239,15 +239,15 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout heading = new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("Les stations", 20, WHITE, true);
-        heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        pageTitle = text("Mes radios", 20, WHITE, true);
+        heading.addView(pageTitle, new LinearLayout.LayoutParams(0, -2, 1));
         stationCount = text(stations.size() + " RADIOS", 9, GREEN, true);
         stationCount.setLetterSpacing(0.08f);
         heading.addView(stationCount);
-        TextView addRadio = actionButton("+", false);
-        LinearLayout.LayoutParams arp = params(dp(38), dp(34)); arp.leftMargin = dp(8);
-        heading.addView(addRadio, arp);
-        addRadio.setOnClickListener(v -> showAddDialog());
+        pageAction = actionButton("+", false);
+        LinearLayout.LayoutParams arp = params(dp(42), dp(38)); arp.leftMargin = dp(8);
+        heading.addView(pageAction, arp);
+        pageAction.setOnClickListener(v -> showAddDialog());
         LinearLayout.LayoutParams hp = params(-1, -2);
         hp.bottomMargin = dp(11);
         root.addView(heading, hp);
@@ -279,7 +279,12 @@ public class MainActivity extends AppCompatActivity {
 
     private void renderStations() {
         stationContainer.removeAllViews();
+        pageTitle.setText("Mes radios");
+        stationCount.setVisibility(android.view.View.VISIBLE);
         stationCount.setText(stations.size() + " RADIOS");
+        pageAction.setText("+");
+        pageAction.setVisibility(android.view.View.VISIBLE);
+        pageAction.setOnClickListener(v -> showAddDialog());
         for (RadioStation station : stations) {
             if (!"RADIO".equals(station.group)) continue;
             LinearLayout card = new LinearLayout(this);
@@ -412,19 +417,62 @@ public class MainActivity extends AppCompatActivity {
             requestPermissions(new String[]{Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_AUDIO : Manifest.permission.READ_EXTERNAL_STORAGE}, REQUEST_AUDIO_PERMISSION);
             return;
         }
-        showMusicLibraryDialog();
+        showMusicLibraryPage();
     }
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_AUDIO_PERMISSION) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) showMusicLibraryDialog();
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) showMusicLibraryPage();
             else Toast.makeText(this, "Autorise l'accès aux fichiers audio pour scanner la musique.", Toast.LENGTH_LONG).show();
         }
     }
-    private void showMusicLibraryDialog() {
+    private void showMusicLibraryPage() {
         if (!musicCacheLoaded) loadMusicCache();
-        if (!musicTracks.isEmpty()) { renderMusicDialog(); return; }
+        if (!musicTracks.isEmpty()) { renderMusicFolders(); return; }
         scanMusicLibrary();
+    }
+    private void renderMusicFolders() {
+        stationContainer.removeAllViews();
+        pageTitle.setText("Mes dossiers de musique");
+        stationCount.setVisibility(android.view.View.VISIBLE);
+        pageAction.setText("↻");
+        pageAction.setVisibility(android.view.View.VISIBLE);
+        pageAction.setOnClickListener(v -> {
+            musicTracks.clear();
+            musicCacheLoaded = true;
+            preferences.edit().remove("music_cache").apply();
+            scanMusicLibrary();
+        });
+        Map<String,List<MusicTrack>> folders=new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (MusicTrack track : musicTracks) {
+            if (!folders.containsKey(track.folder)) folders.put(track.folder,new ArrayList<>());
+            folders.get(track.folder).add(track);
+        }
+        int total=musicTracks.size();
+        stationCount.setText(folders.size()+" DOSSIERS • "+total+" TITRES");
+        if (folders.isEmpty()) {
+            stationContainer.addView(text("Aucun dossier musical trouvé. Appuie sur ↻ pour scanner.",13,MUTED,false));
+            return;
+        }
+        for (Map.Entry<String,List<MusicTrack>> entry : folders.entrySet()) {
+            String folder=entry.getKey();
+            List<MusicTrack> tracks=entry.getValue();
+            LinearLayout card=new LinearLayout(this);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setPadding(dp(14),dp(12),dp(12),dp(12));
+            card.setBackground(borderedRound(CARD,BORDER,16));
+            LinearLayout.LayoutParams cp=params(-1,dp(72));cp.bottomMargin=dp(9);
+            stationContainer.addView(card,cp);
+            TextView icon=text("▣",25,GREEN,true);icon.setGravity(Gravity.CENTER);
+            card.addView(icon,params(dp(48),dp(48)));
+            LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);info.setGravity(Gravity.CENTER_VERTICAL);
+            info.setPadding(dp(12),0,dp(4),0);card.addView(info,new LinearLayout.LayoutParams(0,-1,1));
+            info.addView(text(folder,14,WHITE,true));
+            TextView sub=text(tracks.size()+" titres",9,MUTED,false);
+            LinearLayout.LayoutParams sp=params(-1,-2);sp.topMargin=dp(4);info.addView(sub,sp);
+            TextView arrow=text("›",28,MUTED,false);card.addView(arrow,params(dp(24),-2));
+            card.setOnClickListener(v -> showFolderPlaylist(folder,tracks));
+        }
     }
     private void scanMusicLibrary() {
         Toast.makeText(this, "Recherche des dossiers musicaux…", Toast.LENGTH_SHORT).show();
@@ -438,7 +486,7 @@ public class MainActivity extends AppCompatActivity {
                         queryMusicVolume(MediaStore.Audio.Media.getContentUri(volume), found, seen);
                 } else queryMusicVolume(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, found, seen);
             } catch (Exception ignored) {}
-            runOnUiThread(() -> { scanner.shutdown(); musicTracks.clear(); musicTracks.addAll(found); saveMusicCache(); renderMusicDialog(); Toast.makeText(this, found.size()+" titres mémorisés", Toast.LENGTH_SHORT).show(); });
+            runOnUiThread(() -> { scanner.shutdown(); musicTracks.clear(); musicTracks.addAll(found); musicCacheLoaded=true; saveMusicCache(); renderMusicFolders(); Toast.makeText(this, found.size()+" titres mémorisés", Toast.LENGTH_SHORT).show(); });
         });
     }
     private void queryMusicVolume(Uri collection, List<MusicTrack> output, java.util.Set<String> seen) {
@@ -564,19 +612,41 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showM3uPage() {
-        LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(dp(12),dp(6),dp(12),dp(6));
-        TextView count=text("Chaînes classées par pays ou groupe",10,GREEN,true);layout.addView(count);
+        stationContainer.removeAllViews();
+        pageTitle.setText("Mes listes M3U");
+        pageAction.setVisibility(android.view.View.VISIBLE);
+        pageAction.setText("+");
+        pageAction.setOnClickListener(v -> showM3uDialog());
+        stationCount.setVisibility(android.view.View.VISIBLE);
         List<RadioStation> channels=new ArrayList<>();
-        for(RadioStation st:stations)if(!"RADIO".equals(st.group))channels.add(st);
-        List<String> rows=new ArrayList<>();
-        for(RadioStation st:channels)rows.add("▣  "+st.group+"  /  "+st.name);
-        ListView list=new ListView(this);
-        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,rows);
-        list.setAdapter(adapter);list.setOnItemClickListener((p,v,pos,id)->playSingleStation(channels.get(pos)));
-        layout.addView(list,new LinearLayout.LayoutParams(-1,dp(350)));
-        if(channels.isEmpty())layout.addView(text("Aucune chaîne importée. Importe un fichier M3U pour afficher les chaînes ici.",13,MUTED,false));
-        new AlertDialog.Builder(this).setTitle("▤  Bibliothèque M3U").setView(layout)
-            .setPositiveButton("Fermer",null).setNeutralButton("+ Importer M3U",(d,w)->showM3uDialog()).show();
+        for(RadioStation st:stations) if(!"RADIO".equals(st.group)) channels.add(st);
+        Map<String,List<RadioStation>> groups=new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for(RadioStation st:channels) {
+            if(!groups.containsKey(st.group)) groups.put(st.group,new ArrayList<>());
+            groups.get(st.group).add(st);
+        }
+        stationCount.setText(channels.size()+" CHAÎNES");
+        if(channels.isEmpty()) {
+            stationContainer.addView(text("Aucune chaîne importée. Appuie sur + pour importer un fichier M3U.",13,MUTED,false));
+            return;
+        }
+        for(Map.Entry<String,List<RadioStation>> entry:groups.entrySet()) {
+            TextView groupTitle=text(entry.getKey(),12,GREEN,true);
+            LinearLayout.LayoutParams gp=params(-1,-2);gp.topMargin=dp(8);gp.bottomMargin=dp(7);
+            stationContainer.addView(groupTitle,gp);
+            for(RadioStation channel:entry.getValue()) {
+                LinearLayout card=new LinearLayout(this);card.setGravity(Gravity.CENTER_VERTICAL);
+                card.setPadding(dp(14),dp(10),dp(12),dp(10));card.setBackground(borderedRound(CARD,BORDER,15));
+                LinearLayout.LayoutParams cp=params(-1,dp(62));cp.bottomMargin=dp(7);stationContainer.addView(card,cp);
+                TextView icon=text("≋",24,GREEN,true);card.addView(icon,params(dp(42),-2));
+                LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);info.setGravity(Gravity.CENTER_VERTICAL);
+                info.setPadding(dp(10),0,0,0);card.addView(info,new LinearLayout.LayoutParams(0,-1,1));
+                info.addView(text(channel.name,13,WHITE,true));
+                info.addView(text(channel.group,9,MUTED,false));
+                TextView play=text("▶",14,GREEN,true);card.addView(play,params(dp(28),dp(42)));
+                card.setOnClickListener(v -> playSingleStation(channel));
+            }
+        }
     }
 
     private void showM3uDialog() {
