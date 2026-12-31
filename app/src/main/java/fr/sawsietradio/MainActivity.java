@@ -9,7 +9,6 @@ import android.content.ComponentName;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -21,45 +20,51 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
 
 import com.google.common.util.concurrent.ListenableFuture;
-
 import org.json.JSONArray;
 import org.json.JSONObject;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 
 public class MainActivity extends AppCompatActivity {
-    private static final int BG = Color.rgb(16, 19, 27);
-    private static final int CARD = Color.rgb(27, 32, 43);
-    private static final int GREEN = Color.rgb(32, 214, 161);
-    private static final int MUTED = Color.rgb(157, 167, 184);
+    private static final int BG = Color.rgb(10, 14, 23);
+    private static final int CARD = Color.rgb(23, 30, 43);
+    private static final int CARD2 = Color.rgb(30, 40, 55);
+    private static final int GREEN = Color.rgb(39, 224, 166);
+    private static final int WHITE = Color.rgb(245, 248, 252);
+    private static final int MUTED = Color.rgb(145, 158, 178);
+
+    private static final String[][] DEFAULT_STATIONS = {
+        {"Hit Radio", "https://hitradio-maroc.ice.infomaniak.ch/hitradio-maroc-128.mp3"},
+        {"MFM Radio", "https://a5.asurahosting.com:7980/radio.mp3"},
+        {"Chada FM", "https://edge16.vedge.infomaniak.com/livecast/ik:chadatv/manifest.m3u8"},
+        {"Radio 2M", "https://cdnamd-hls-globecast.akamaized.net/live/ramdisk/radio_2m/radio_hls_ts_hy217612tge1f21j83/radio_2m-mp4a_130400_qad=1.m3u8"},
+        {"Radio Aswat", "https://broadcast.ice.infomaniak.ch/aswat-high.mp3"}
+    };
 
     private final List<RadioStation> stations = new ArrayList<>();
     private final List<String> favorites = new ArrayList<>();
     private LinearLayout stationContainer;
-    private TextView nowPlaying;
-    private TextView playPause;
+    private TextView nowPlaying, playPause, playbackStatus, stationCount;
     private MediaController controller;
     private ListenableFuture<MediaController> controllerFuture;
     private SharedPreferences preferences;
 
     private static class RadioStation {
-        String name;
-        String url;
-        RadioStation(String name, String url) {
-            this.name = name;
-            this.url = url;
-        }
+        String name, url;
+        RadioStation(String name, String url) { this.name = name; this.url = url; }
     }
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
         preferences = getSharedPreferences("sawsiet_radio", MODE_PRIVATE);
         loadStations();
         loadFavorites();
@@ -68,14 +73,29 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void connectPlayback() {
-        SessionToken token = new SessionToken(this,
-                new ComponentName(this, RadioPlaybackService.class));
+        SessionToken token = new SessionToken(this, new ComponentName(this, RadioPlaybackService.class));
         controllerFuture = new MediaController.Builder(this, token).buildAsync();
         controllerFuture.addListener(() -> {
             try {
                 controller = controllerFuture.get();
-                updatePlaybackLabel();
+                controller.addListener(new Player.Listener() {
+                    @Override public void onIsPlayingChanged(boolean playing) {
+                        playPause.setText(playing ? "Ⅱ   PAUSE" : "▶   ÉCOUTER");
+                        playbackStatus.setText(playing ? "EN DIRECT • CONNECTÉ" : "PRÊT À ÉCOUTER");
+                    }
+                    @Override public void onPlayerError(PlaybackException error) {
+                        playbackStatus.setText("ERREUR DE LECTURE");
+                        playPause.setText("▶   RÉESSAYER");
+                        Toast.makeText(MainActivity.this,
+                            "Flux indisponible : " + error.getErrorCodeName(), Toast.LENGTH_LONG).show();
+                    }
+                });
+                if (controller.isPlaying()) {
+                    playPause.setText("Ⅱ   PAUSE");
+                    playbackStatus.setText("EN DIRECT • CONNECTÉ");
+                }
             } catch (ExecutionException | InterruptedException e) {
+                playbackStatus.setText("LECTEUR INDISPONIBLE");
                 Toast.makeText(this, "Impossible de démarrer le lecteur", Toast.LENGTH_LONG).show();
             }
         }, getMainExecutor());
@@ -84,152 +104,131 @@ public class MainActivity extends AppCompatActivity {
     private void buildScreen() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(22), dp(20), dp(14));
+        root.setPadding(dp(18), dp(18), dp(18), dp(10));
         root.setBackgroundColor(BG);
 
-        TextView brand = new TextView(this);
-        brand.setText("SawSietRadio");
-        brand.setTextColor(Color.WHITE);
-        brand.setTextSize(27);
-        brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        TextView brand = text("SawSietRadio", 29, WHITE, true);
         root.addView(brand);
+        TextView tagline = text("LA RADIO MAROCAINE, PARTOUT AVEC VOUS", 10, GREEN, true);
+        tagline.setLetterSpacing(0.09f);
+        LinearLayout.LayoutParams tagp = params(-1, -2);
+        tagp.topMargin = dp(4); tagp.bottomMargin = dp(17);
+        root.addView(tagline, tagp);
 
-        TextView subtitle = new TextView(this);
-        subtitle.setText("RADIOS MAROCAINES • EN DIRECT");
-        subtitle.setTextColor(GREEN);
-        subtitle.setTextSize(11);
-        subtitle.setLetterSpacing(0.12f);
-        LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-1, -2);
-        subParams.topMargin = dp(5);
-        subParams.bottomMargin = dp(18);
-        root.addView(subtitle, subParams);
+        LinearLayout player = new LinearLayout(this);
+        player.setOrientation(LinearLayout.VERTICAL);
+        player.setPadding(dp(18), dp(17), dp(18), dp(16));
+        player.setBackground(gradient(new int[]{Color.rgb(24, 67, 68), Color.rgb(25, 39, 56)}, 22));
+        TextView live = text("●  LECTEUR RADIO", 10, GREEN, true);
+        player.addView(live);
+        nowPlaying = text("Choisissez une station", 21, WHITE, true);
+        LinearLayout.LayoutParams np = params(-1, -2); np.topMargin = dp(9);
+        player.addView(nowPlaying, np);
+        playbackStatus = text("PRÊT À ÉCOUTER", 10, MUTED, true);
+        LinearLayout.LayoutParams st = params(-1, -2); st.topMargin = dp(5);
+        player.addView(playbackStatus, st);
 
-        LinearLayout playerCard = new LinearLayout(this);
-        playerCard.setOrientation(LinearLayout.VERTICAL);
-        playerCard.setPadding(dp(17), dp(15), dp(17), dp(15));
-        playerCard.setBackground(round(CARD, 18));
-        TextView small = new TextView(this);
-        small.setText("EN COURS D'ÉCOUTE");
-        small.setTextColor(GREEN);
-        small.setTextSize(10);
-        small.setTypeface(null, Typeface.BOLD);
-        playerCard.addView(small);
-
-        nowPlaying = new TextView(this);
-        nowPlaying.setText("Choisis une radio");
-        nowPlaying.setTextColor(Color.WHITE);
-        nowPlaying.setTextSize(19);
-        nowPlaying.setTypeface(null, Typeface.BOLD);
-        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
-        np.topMargin = dp(8);
-        playerCard.addView(nowPlaying, np);
-
-        playPause = new TextView(this);
-        playPause.setText("▶  Lecture");
-        playPause.setTextColor(BG);
-        playPause.setTextSize(15);
-        playPause.setTypeface(null, Typeface.BOLD);
+        playPause = text("▶   ÉCOUTER", 14, BG, true);
         playPause.setGravity(Gravity.CENTER);
-        playPause.setBackground(round(GREEN, 30));
-        playPause.setPadding(dp(18), dp(11), dp(18), dp(11));
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, -2);
-        pp.topMargin = dp(14);
-        playerCard.addView(playPause, pp);
+        playPause.setPadding(dp(16), dp(13), dp(16), dp(13));
+        playPause.setBackground(gradient(new int[]{GREEN, Color.rgb(83, 242, 190)}, 30));
+        LinearLayout.LayoutParams bp = params(-1, -2); bp.topMargin = dp(15);
+        player.addView(playPause, bp);
         playPause.setOnClickListener(v -> togglePlayback());
 
-        TextView volumeLabel = new TextView(this);
-        volumeLabel.setText("VOLUME");
-        volumeLabel.setTextColor(MUTED);
-        volumeLabel.setTextSize(10);
-        LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(-1, -2);
-        vl.topMargin = dp(14);
-        playerCard.addView(volumeLabel, vl);
+        TextView vol = text("VOLUME", 10, MUTED, true);
+        LinearLayout.LayoutParams vp = params(-1, -2); vp.topMargin = dp(13);
+        player.addView(vol, vp);
         SeekBar volume = new SeekBar(this);
-        volume.setMax(100);
-        volume.setProgress(75);
+        volume.setMax(100); volume.setProgress(80);
         volume.setProgressTintList(android.content.res.ColorStateList.valueOf(GREEN));
         volume.setThumbTintList(android.content.res.ColorStateList.valueOf(GREEN));
-        playerCard.addView(volume);
+        player.addView(volume);
         volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar bar, int value, boolean user) {
+            public void onProgressChanged(SeekBar b, int value, boolean user) {
                 if (user && controller != null) controller.setVolume(value / 100f);
             }
-            @Override public void onStartTrackingTouch(SeekBar bar) { }
-            @Override public void onStopTrackingTouch(SeekBar bar) { }
+            public void onStartTrackingTouch(SeekBar b) {}
+            public void onStopTrackingTouch(SeekBar b) {}
         });
-        root.addView(playerCard);
+        root.addView(player);
 
         LinearLayout heading = new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.setPadding(0, dp(20), 0, dp(10));
-        TextView listTitle = new TextView(this);
-        listTitle.setText("Mes radios");
-        listTitle.setTextColor(Color.WHITE);
-        listTitle.setTextSize(19);
-        listTitle.setTypeface(null, Typeface.BOLD);
-        heading.addView(listTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams hp = params(-1, -2);
+        hp.topMargin = dp(20); hp.bottomMargin = dp(10);
+        TextView title = text("Les stations", 20, WHITE, true);
+        heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        stationCount = text(stations.size() + " RADIOS", 10, GREEN, true);
+        heading.addView(stationCount);
         Button add = new Button(this);
-        add.setText("+ Ajouter");
+        add.setText("+");
+        add.setTextSize(18);
         add.setTextColor(BG);
-        add.setAllCaps(false);
+        add.setMinWidth(dp(42));
         add.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GREEN));
-        heading.addView(add);
+        LinearLayout.LayoutParams ap = params(dp(44), dp(42)); ap.leftMargin = dp(8);
+        heading.addView(add, ap);
         add.setOnClickListener(v -> showAddDialog());
-        root.addView(heading);
+        root.addView(heading, hp);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setClipToPadding(false);
         stationContainer = new LinearLayout(this);
         stationContainer.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(stationContainer);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView footer = text("SAWSIETRADIO  •  MAROC", 9, MUTED, true);
+        footer.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams fp = params(-1, dp(25)); fp.topMargin = dp(5);
+        root.addView(footer, fp);
         setContentView(root);
         renderStations();
     }
 
     private void renderStations() {
         stationContainer.removeAllViews();
+        stationCount.setText(stations.size() + " RADIOS");
         for (RadioStation station : stations) {
             LinearLayout card = new LinearLayout(this);
             card.setGravity(Gravity.CENTER_VERTICAL);
-            card.setPadding(dp(14), dp(12), dp(10), dp(12));
-            card.setBackground(round(CARD, 15));
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+            card.setPadding(dp(13), dp(11), dp(10), dp(11));
+            card.setBackground(round(CARD, 17));
+            LinearLayout.LayoutParams cp = params(-1, dp(72));
             cp.bottomMargin = dp(9);
             stationContainer.addView(card, cp);
 
-            TextView symbol = new TextView(this);
-            symbol.setText("♫");
-            symbol.setTextColor(GREEN);
-            symbol.setTextSize(23);
-            symbol.setGravity(Gravity.CENTER);
-            symbol.setBackground(round(Color.rgb(37, 54, 57), 12));
-            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(44), dp(44));
-            card.addView(symbol, sp);
+            TextView icon = text("♫", 23, GREEN, true);
+            icon.setGravity(Gravity.CENTER);
+            icon.setBackground(round(CARD2, 13));
+            card.addView(icon, params(dp(48), dp(48)));
 
-            TextView name = new TextView(this);
-            name.setText(station.name);
-            name.setTextColor(Color.WHITE);
-            name.setTextSize(15);
-            name.setTypeface(null, Typeface.BOLD);
-            name.setGravity(Gravity.CENTER_VERTICAL);
-            name.setPadding(dp(12), 0, dp(4), 0);
-            card.addView(name, new LinearLayout.LayoutParams(0, -1, 1));
-            name.setOnClickListener(v -> playStation(station));
+            LinearLayout info = new LinearLayout(this);
+            info.setOrientation(LinearLayout.VERTICAL);
+            info.setGravity(Gravity.CENTER_VERTICAL);
+            info.setPadding(dp(12), 0, dp(4), 0);
+            card.addView(info, new LinearLayout.LayoutParams(0, -1, 1));
+            info.addView(text(station.name, 15, WHITE, true));
+            TextView sub = text("RADIO MAROCAINE • EN DIRECT", 9, MUTED, false);
+            LinearLayout.LayoutParams subp = params(-1, -2); subp.topMargin = dp(4);
+            info.addView(sub, subp);
 
-            TextView fav = new TextView(this);
-            boolean isFavorite = favorites.contains(station.url);
-            fav.setText(isFavorite ? "♥" : "♡");
-            fav.setTextColor(isFavorite ? GREEN : MUTED);
-            fav.setTextSize(25);
+            TextView fav = text(favorites.contains(station.url) ? "♥" : "♡", 23,
+                    favorites.contains(station.url) ? GREEN : MUTED, false);
             fav.setGravity(Gravity.CENTER);
-            card.addView(fav, new LinearLayout.LayoutParams(dp(42), dp(48)));
+            card.addView(fav, params(dp(38), dp(48)));
             fav.setOnClickListener(v -> {
                 if (favorites.contains(station.url)) favorites.remove(station.url);
                 else favorites.add(station.url);
-                saveFavorites();
-                renderStations();
+                saveFavorites(); renderStations();
             });
+            TextView play = text("▶", 15, GREEN, true);
+            play.setGravity(Gravity.CENTER);
+            card.addView(play, params(dp(35), dp(48)));
             card.setOnClickListener(v -> playStation(station));
+            info.setOnClickListener(v -> playStation(station));
+            icon.setOnClickListener(v -> playStation(station));
+            play.setOnClickListener(v -> playStation(station));
         }
     }
 
@@ -238,6 +237,9 @@ public class MainActivity extends AppCompatActivity {
             Toast.makeText(this, "Le lecteur démarre, réessaie dans un instant", Toast.LENGTH_SHORT).show();
             return;
         }
+        nowPlaying.setText(station.name);
+        playbackStatus.setText("CONNEXION AU FLUX…");
+        playPause.setText("…  CONNEXION");
         MediaMetadata metadata = new MediaMetadata.Builder().setTitle(station.name)
                 .setArtist("SawSietRadio").build();
         MediaItem item = new MediaItem.Builder().setUri(Uri.parse(station.url))
@@ -245,108 +247,81 @@ public class MainActivity extends AppCompatActivity {
         controller.setMediaItem(item);
         controller.prepare();
         controller.play();
-        nowPlaying.setText(station.name);
-        playPause.setText("Ⅱ  Pause");
     }
 
     private void togglePlayback() {
         if (controller == null) return;
-        if (controller.isPlaying()) {
-            controller.pause();
-            playPause.setText("▶  Lecture");
-        } else {
-            controller.play();
-            playPause.setText("Ⅱ  Pause");
-        }
-    }
-
-    private void updatePlaybackLabel() {
-        if (controller != null && controller.isPlaying()) playPause.setText("Ⅱ  Pause");
+        if (controller.isPlaying()) controller.pause();
+        else if (controller.getMediaItemCount() > 0) controller.play();
+        else if (!stations.isEmpty()) playStation(stations.get(0));
     }
 
     private void showAddDialog() {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(8), dp(4), dp(8), 0);
-        EditText name = new EditText(this);
-        name.setSingleLine(true);
-        name.setHint("Nom de la radio");
+        EditText name = new EditText(this); name.setSingleLine(true); name.setHint("Nom de la radio");
         form.addView(name);
-        EditText url = new EditText(this);
-        url.setSingleLine(true);
+        EditText url = new EditText(this); url.setSingleLine(true);
         url.setHint("URL du flux audio (https://...)");
-        url.setInputType( android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        url.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         form.addView(url);
-        new AlertDialog.Builder(this).setTitle("Ajouter une radio")
-                .setView(form).setNegativeButton("Annuler", null)
-                .setPositiveButton("Enregistrer", (dialog, which) -> {
-                    String n = name.getText().toString().trim();
-                    String u = url.getText().toString().trim();
-                    if (n.isEmpty() || !(u.startsWith("https://") || u.startsWith("http://"))) {
-                        Toast.makeText(this, "Entre un nom et une URL valide", Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                    stations.add(new RadioStation(n, u));
-                    saveStations();
-                    renderStations();
-                }).show();
+        new AlertDialog.Builder(this).setTitle("Ajouter une radio").setView(form)
+            .setNegativeButton("Annuler", null).setPositiveButton("Enregistrer", (d, w) -> {
+                String n = name.getText().toString().trim();
+                String u = url.getText().toString().trim();
+                if (n.isEmpty() || !(u.startsWith("https://") || u.startsWith("http://"))) {
+                    Toast.makeText(this, "Entre un nom et une URL valide", Toast.LENGTH_LONG).show(); return;
+                }
+                stations.add(new RadioStation(n, u)); saveStations(); renderStations();
+            }).show();
     }
 
     private void loadStations() {
-        stations.add(new RadioStation("Hit Radio", "https://hitradio-maroc.ice.infomaniak.ch/hitradio-maroc-128.mp3"));
-        stations.add(new RadioStation("MFM Radio", "https://mfmradio.ice.infomaniak.ch/mfmradio-64.mp3"));
-        stations.add(new RadioStation("Chada FM", "https://chadafm.ice.infomaniak.ch/chadafm-64.mp3"));
-        stations.add(new RadioStation("Radio 2M", "https://radio2m.ice.infomaniak.ch/radio2m-64.mp3"));
+        for (String[] s : DEFAULT_STATIONS) stations.add(new RadioStation(s[0], s[1]));
         try {
-            JSONArray array = new JSONArray(preferences.getString("custom_radios", "[]"));
-            for (int i = 0; i < array.length(); i++) {
-                JSONObject obj = array.getJSONObject(i);
-                stations.add(new RadioStation(obj.getString("name"), obj.getString("url")));
+            JSONArray a = new JSONArray(preferences.getString("custom_radios", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                stations.add(new RadioStation(o.getString("name"), o.getString("url")));
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) {}
     }
-
     private void saveStations() {
-        JSONArray array = new JSONArray();
-        for (int i = 4; i < stations.size(); i++) {
+        JSONArray a = new JSONArray();
+        for (int i = DEFAULT_STATIONS.length; i < stations.size(); i++) {
             try {
-                JSONObject obj = new JSONObject();
-                obj.put("name", stations.get(i).name);
-                obj.put("url", stations.get(i).url);
-                array.put(obj);
-            } catch (Exception ignored) { }
+                JSONObject o = new JSONObject(); o.put("name", stations.get(i).name);
+                o.put("url", stations.get(i).url); a.put(o);
+            } catch (Exception ignored) {}
         }
-        preferences.edit().putString("custom_radios", array.toString()).apply();
+        preferences.edit().putString("custom_radios", a.toString()).apply();
     }
-
     private void loadFavorites() {
         String saved = preferences.getString("favorites", "");
-        if (!saved.isEmpty()) {
-            for (String url : saved.split("\n")) if (!url.isEmpty()) favorites.add(url);
-        }
+        if (!saved.isEmpty()) for (String u : saved.split("\n")) if (!u.isEmpty()) favorites.add(u);
     }
-
     private void saveFavorites() {
-        StringBuilder value = new StringBuilder();
-        for (String url : favorites) value.append(url).append("\n");
-        preferences.edit().putString("favorites", value.toString()).apply();
+        StringBuilder b = new StringBuilder();
+        for (String u : favorites) b.append(u).append("\n");
+        preferences.edit().putString("favorites", b.toString()).apply();
     }
-
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView t = new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD); return t;
+    }
+    private LinearLayout.LayoutParams params(int w, int h) { return new LinearLayout.LayoutParams(w, h); }
     private GradientDrawable round(int color, int radius) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(color);
-        drawable.setCornerRadius(dp(radius));
-        return drawable;
+        GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); return d;
     }
-
-    private int dp(int value) {
-        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    private GradientDrawable gradient(int[] colors, int radius) {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, colors);
+        d.setCornerRadius(dp(radius)); return d;
     }
+    private int dp(int v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
 
-    @Override
-    protected void onDestroy() {
+    @Override protected void onDestroy() {
         if (controllerFuture != null) MediaController.releaseFuture(controllerFuture);
-        controller = null;
-        super.onDestroy();
+        controller = null; super.onDestroy();
     }
 }
