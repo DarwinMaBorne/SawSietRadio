@@ -5,6 +5,8 @@ import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.content.ComponentName;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -12,6 +14,7 @@ import android.view.Gravity;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ImageView;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -46,6 +49,8 @@ public class MainActivity extends AppCompatActivity {
     private static final int GREEN = Color.rgb(39, 224, 166);
     private static final int WHITE = Color.rgb(245, 248, 252);
     private static final int MUTED = Color.rgb(145, 158, 178);
+    private static final int BORDER = Color.rgb(43, 54, 70);
+    private final ExecutorService logoExecutor = Executors.newFixedThreadPool(3);
 
     private static final String[][] DEFAULT_STATIONS = {
         {"Hit Radio", "https://hitradio-maroc.ice.infomaniak.ch/hitradio-maroc-128.mp3"},
@@ -112,46 +117,66 @@ public class MainActivity extends AppCompatActivity {
     private void buildScreen() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(18), dp(18), dp(10));
+        root.setPadding(dp(20), dp(18), dp(20), dp(8));
         root.setBackgroundColor(BG);
 
-        TextView brand = text("SawSietRadio", 29, WHITE, true);
-        root.addView(brand);
-        TextView tagline = text("LA RADIO MAROCAINE, PARTOUT AVEC VOUS", 10, GREEN, true);
-        tagline.setLetterSpacing(0.09f);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView brand = text("SawSietRadio", 27, WHITE, true);
+        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView country = text("🇲🇦  MAROC", 10, GREEN, true);
+        country.setPadding(dp(11), dp(7), dp(11), dp(7));
+        country.setBackground(round(CARD2, 30));
+        header.addView(country);
+        root.addView(header);
+
+        TextView tagline = text("VOTRE MUSIQUE. VOTRE RADIO. PARTOUT.", 9, MUTED, true);
+        tagline.setLetterSpacing(0.12f);
         LinearLayout.LayoutParams tagp = params(-1, -2);
-        tagp.topMargin = dp(4); tagp.bottomMargin = dp(17);
+        tagp.topMargin = dp(5); tagp.bottomMargin = dp(18);
         root.addView(tagline, tagp);
 
         LinearLayout player = new LinearLayout(this);
         player.setOrientation(LinearLayout.VERTICAL);
-        player.setPadding(dp(18), dp(17), dp(18), dp(16));
-        player.setBackground(gradient(new int[]{Color.rgb(24, 67, 68), Color.rgb(25, 39, 56)}, 22));
-        TextView live = text("●  LECTEUR RADIO", 10, GREEN, true);
-        player.addView(live);
+        player.setPadding(dp(18), dp(18), dp(18), dp(16));
+        player.setBackground(gradient(new int[]{Color.rgb(20, 78, 75), Color.rgb(24, 39, 57)}, 24));
+
+        LinearLayout liveRow = new LinearLayout(this);
+        liveRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView liveDot = text("●", 10, GREEN, true);
+        liveRow.addView(liveDot);
+        TextView live = text("  LECTEUR EN DIRECT", 10, WHITE, true);
+        live.setLetterSpacing(0.08f);
+        liveRow.addView(live);
+        player.addView(liveRow);
+
         nowPlaying = text("Choisissez une station", 21, WHITE, true);
-        LinearLayout.LayoutParams np = params(-1, -2); np.topMargin = dp(9);
+        LinearLayout.LayoutParams np = params(-1, -2); np.topMargin = dp(13);
         player.addView(nowPlaying, np);
-        playbackStatus = text("PRÊT À ÉCOUTER", 10, MUTED, true);
+        playbackStatus = text("PRÊT À ÉCOUTER", 9, Color.rgb(191, 211, 215), true);
+        playbackStatus.setLetterSpacing(0.08f);
         LinearLayout.LayoutParams st = params(-1, -2); st.topMargin = dp(5);
         player.addView(playbackStatus, st);
 
-        playPause = text("▶   ÉCOUTER", 14, BG, true);
+        playPause = text("▶   ÉCOUTER", 13, BG, true);
         playPause.setGravity(Gravity.CENTER);
-        playPause.setPadding(dp(16), dp(13), dp(16), dp(13));
-        playPause.setBackground(gradient(new int[]{GREEN, Color.rgb(83, 242, 190)}, 30));
-        LinearLayout.LayoutParams bp = params(-1, -2); bp.topMargin = dp(15);
+        playPause.setPadding(dp(16), dp(14), dp(16), dp(14));
+        playPause.setBackground(gradient(new int[]{GREEN, Color.rgb(91, 239, 190)}, 16));
+        LinearLayout.LayoutParams bp = params(-1, -2); bp.topMargin = dp(17);
         player.addView(playPause, bp);
         playPause.setOnClickListener(v -> togglePlayback());
 
-        TextView vol = text("VOLUME", 10, MUTED, true);
-        LinearLayout.LayoutParams vp = params(-1, -2); vp.topMargin = dp(13);
-        player.addView(vol, vp);
+        LinearLayout volumeRow = new LinearLayout(this);
+        volumeRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView vol = text("VOLUME", 9, Color.rgb(191, 211, 215), true);
+        volumeRow.addView(vol, params(dp(62), -2));
         SeekBar volume = new SeekBar(this);
         volume.setMax(100); volume.setProgress(80);
         volume.setProgressTintList(android.content.res.ColorStateList.valueOf(GREEN));
         volume.setThumbTintList(android.content.res.ColorStateList.valueOf(GREEN));
-        player.addView(volume);
+        volumeRow.addView(volume, new LinearLayout.LayoutParams(0, dp(30), 1));
+        LinearLayout.LayoutParams vrp = params(-1, -2); vrp.topMargin = dp(10);
+        player.addView(volumeRow, vrp);
         volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar b, int value, boolean user) {
                 if (user && controller != null) controller.setVolume(value / 100f);
@@ -161,59 +186,55 @@ public class MainActivity extends AppCompatActivity {
         });
         root.addView(player);
 
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams actionp = params(-1, dp(46));
+        actionp.topMargin = dp(14);
+        actionp.bottomMargin = dp(18);
+        TextView m3u = actionButton("＋  IMPORTER M3U", true);
+        actions.addView(m3u, new LinearLayout.LayoutParams(0, -1, 1));
+        TextView add = actionButton("＋  AJOUTER", false);
+        LinearLayout.LayoutParams addp = new LinearLayout.LayoutParams(0, -1, 1);
+        addp.leftMargin = dp(8);
+        actions.addView(add, addp);
+        root.addView(actions, actionp);
+        m3u.setOnClickListener(v -> showM3uDialog());
+        add.setOnClickListener(v -> showAddDialog());
+
         LinearLayout heading = new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams hp = params(-1, -2);
-        hp.topMargin = dp(20); hp.bottomMargin = dp(10);
         TextView title = text("Les stations", 20, WHITE, true);
         heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        stationCount = text(stations.size() + " RADIOS", 10, GREEN, true);
+        stationCount = text(stations.size() + " RADIOS", 9, GREEN, true);
+        stationCount.setLetterSpacing(0.08f);
         heading.addView(stationCount);
-        Button add = new Button(this);
-        add.setText("+");
-        add.setTextSize(18);
-        add.setTextColor(BG);
-        add.setMinWidth(dp(42));
-        add.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GREEN));
-        LinearLayout.LayoutParams ap = params(dp(44), dp(42)); ap.leftMargin = dp(8);
-        heading.addView(add, ap);
-        add.setOnClickListener(v -> showAddDialog());
-        LinearLayout mediaButtons = new LinearLayout(this);
-        mediaButtons.setOrientation(LinearLayout.HORIZONTAL);
-        mediaButtons.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams mbp = params(-1, dp(44));
-        mbp.bottomMargin = dp(10);
-        Button m3u = new Button(this);
-        m3u.setText("☷  M3U");
-        m3u.setTextSize(12);
-        m3u.setTextColor(BG);
-        m3u.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GREEN));
-        mediaButtons.addView(m3u, new LinearLayout.LayoutParams(0, -1, 1));
-        Button youtube = new Button(this);
-        youtube.setText("▶  YouTube");
-        youtube.setTextSize(12);
-        youtube.setTextColor(BG);
-        youtube.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GREEN));
-        LinearLayout.LayoutParams ybp = new LinearLayout.LayoutParams(0, -1, 1);
-        ybp.leftMargin = dp(8);
-        mediaButtons.addView(youtube, ybp);
-        root.addView(mediaButtons, mbp);
-        m3u.setOnClickListener(v -> showM3uDialog());
-        youtube.setOnClickListener(v -> showYouTubeDialog());
+        LinearLayout.LayoutParams hp = params(-1, -2);
+        hp.bottomMargin = dp(11);
         root.addView(heading, hp);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
+        scroll.setFillViewport(false);
         stationContainer = new LinearLayout(this);
         stationContainer.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(stationContainer);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        TextView footer = text("SAWSIETRADIO  •  MAROC", 9, MUTED, true);
+
+        TextView footer = text("SAWSIETRADIO  •  MADE FOR MOROCCO", 8, MUTED, true);
         footer.setGravity(Gravity.CENTER);
+        footer.setLetterSpacing(0.08f);
         LinearLayout.LayoutParams fp = params(-1, dp(25)); fp.topMargin = dp(5);
         root.addView(footer, fp);
         setContentView(root);
         renderStations();
+    }
+
+    private TextView actionButton(String label, boolean primary) {
+        TextView button = text(label, 10, primary ? BG : WHITE, true);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(8), 0, dp(8), 0);
+        button.setBackground(primary ? round(GREEN, 14) : borderedRound(CARD, BORDER, 14));
+        return button;
     }
 
     private void renderStations() {
@@ -222,44 +243,88 @@ public class MainActivity extends AppCompatActivity {
         for (RadioStation station : stations) {
             LinearLayout card = new LinearLayout(this);
             card.setGravity(Gravity.CENTER_VERTICAL);
-            card.setPadding(dp(13), dp(11), dp(10), dp(11));
-            card.setBackground(round(CARD, 17));
-            LinearLayout.LayoutParams cp = params(-1, dp(72));
+            card.setPadding(dp(12), dp(10), dp(10), dp(10));
+            card.setBackground(borderedRound(CARD, BORDER, 18));
+            LinearLayout.LayoutParams cp = params(-1, dp(78));
             cp.bottomMargin = dp(9);
             stationContainer.addView(card, cp);
 
-            TextView icon = text("♫", 23, GREEN, true);
-            icon.setGravity(Gravity.CENTER);
-            icon.setBackground(round(CARD2, 13));
-            card.addView(icon, params(dp(48), dp(48)));
+            ImageView logo = new ImageView(this);
+            logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            logo.setPadding(dp(4), dp(4), dp(4), dp(4));
+            logo.setBackground(round(Color.WHITE, 13));
+            String logoUrl = stationLogoUrl(station.name);
+            if (logoUrl != null) {
+                logo.setContentDescription("Logo " + station.name);
+                loadStationLogo(logoUrl, logo);
+            } else {
+                TextView fallback = text(station.name.substring(0, 1).toUpperCase(), 22, GREEN, true);
+                fallback.setGravity(Gravity.CENTER);
+                fallback.setBackground(round(CARD2, 13));
+                card.addView(fallback, params(dp(52), dp(52)));
+            }
+            if (logoUrl != null) card.addView(logo, params(dp(56), dp(56)));
 
             LinearLayout info = new LinearLayout(this);
             info.setOrientation(LinearLayout.VERTICAL);
             info.setGravity(Gravity.CENTER_VERTICAL);
-            info.setPadding(dp(12), 0, dp(4), 0);
+            info.setPadding(dp(12), 0, dp(3), 0);
             card.addView(info, new LinearLayout.LayoutParams(0, -1, 1));
-            info.addView(text(station.name, 15, WHITE, true));
-            TextView sub = text("RADIO MAROCAINE • EN DIRECT", 9, MUTED, false);
-            LinearLayout.LayoutParams subp = params(-1, -2); subp.topMargin = dp(4);
+            info.addView(text(station.name, 14, WHITE, true));
+            TextView sub = text("RADIO MAROCAINE  •  EN DIRECT", 8, MUTED, true);
+            sub.setLetterSpacing(0.04f);
+            LinearLayout.LayoutParams subp = params(-1, -2); subp.topMargin = dp(5);
             info.addView(sub, subp);
 
-            TextView fav = text(favorites.contains(station.url) ? "♥" : "♡", 23,
+            TextView fav = text(favorites.contains(station.url) ? "♥" : "♡", 22,
                     favorites.contains(station.url) ? GREEN : MUTED, false);
             fav.setGravity(Gravity.CENTER);
-            card.addView(fav, params(dp(38), dp(48)));
+            card.addView(fav, params(dp(34), dp(48)));
             fav.setOnClickListener(v -> {
                 if (favorites.contains(station.url)) favorites.remove(station.url);
                 else favorites.add(station.url);
                 saveFavorites(); renderStations();
             });
-            TextView play = text("▶", 15, GREEN, true);
+            TextView play = text("▶", 14, GREEN, true);
             play.setGravity(Gravity.CENTER);
-            card.addView(play, params(dp(35), dp(48)));
+            card.addView(play, params(dp(32), dp(48)));
             card.setOnClickListener(v -> playStation(station));
             info.setOnClickListener(v -> playStation(station));
-            icon.setOnClickListener(v -> playStation(station));
+            logo.setOnClickListener(v -> playStation(station));
             play.setOnClickListener(v -> playStation(station));
         }
+    }
+
+    private String stationLogoUrl(String name) {
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        if (n.contains("hit radio")) return "https://www.haca.ma/sites/default/files/upload/images/logohitradio.jpg";
+        if (n.contains("mfm")) return "https://www.haca.ma/sites/default/files/upload/images/mfm%20souss.jpg";
+        if (n.contains("chada")) return "https://www.haca.ma/sites/default/files/upload/images/LogoCHADAFM.jpg";
+        if (n.contains("aswat")) return "https://www.haca.ma/sites/default/files/upload/logo-aswat-HD-1111.jpg";
+        if (n.contains("2m")) return "https://www.haca.ma/sites/default/files/upload/images/RADIO%202M.jpg";
+        return null;
+    }
+
+    private void loadStationLogo(String address, ImageView target) {
+        target.setTag(address);
+        logoExecutor.execute(() -> {
+            try {
+                java.net.HttpURLConnection connection = (java.net.HttpURLConnection) new URL(address).openConnection();
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(10000);
+                connection.setInstanceFollowRedirects(true);
+                connection.setRequestProperty("User-Agent", "SawSietRadio/1.6");
+                Bitmap bitmap;
+                try (InputStream input = connection.getInputStream()) {
+                    bitmap = BitmapFactory.decodeStream(input);
+                } finally {
+                    connection.disconnect();
+                }
+                if (bitmap != null) runOnUiThread(() -> {
+                    if (address.equals(target.getTag())) target.setImageBitmap(bitmap);
+                });
+            } catch (Exception ignored) {}
+        });
     }
 
     private void playStation(RadioStation station) {
@@ -501,7 +566,7 @@ public class MainActivity extends AppCompatActivity {
     private GradientDrawable round(int color, int radius) {
         GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); return d;
     }
-    private GradientDrawable gradient(int[] colors, int radius) {
+    private GradientDrawable borderedRound(int color, int stroke, int radius) {\n        GradientDrawable d = round(color, radius);\n        d.setStroke(dp(1), stroke);\n        return d;\n    }\n    private GradientDrawable gradient(int[] colors, int radius) {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, colors);
         d.setCornerRadius(dp(radius)); return d;
     }
