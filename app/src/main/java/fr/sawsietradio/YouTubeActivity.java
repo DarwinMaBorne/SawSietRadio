@@ -66,10 +66,10 @@ public class YouTubeActivity extends AppCompatActivity {
             + "<style>html,body{margin:0;padding:0;background:#000;width:100%;height:100%;display:flex;align-items:center;justify-content:center}"
             + ".player{width:100%;aspect-ratio:16/9}iframe{width:100%;height:100%;border:0}</style></head><body>"
             + "<div class='player'><iframe src='https://www.youtube.com/embed/" + videoId
-            + "?playsinline=1&autoplay=1&rel=0' title='YouTube video player' "
+            + "?playsinline=1&autoplay=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Ffr.sawsietradio' title='YouTube video player' "
             + "allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share' "
             + "referrerpolicy='strict-origin-when-cross-origin' allowfullscreen></iframe></div></body></html>";
-        webView.loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null);
+        webView.loadDataWithBaseURL("https://fr.sawsietradio/", html, "text/html", "UTF-8", null);
     }
 
     @Override
