@@ -232,20 +232,20 @@ public class MainActivity extends AppCompatActivity {
         TextView musicTab = navButton("♫", "Lecteur", false);
         TextView radioTab = navButton("◖))", "Radio", true);
         TextView m3uTab = navButton("☷", "M3U", false);
-        bottomNav.addView(musicTab, new LinearLayout.LayoutParams(0, dp(60), 1));
-        bottomNav.addView(radioTab, new LinearLayout.LayoutParams(0, dp(60), 1));
-        bottomNav.addView(m3uTab, new LinearLayout.LayoutParams(0, dp(60), 1));
+        bottomNav.addView(musicTab, new LinearLayout.LayoutParams(0, dp(66), 1));
+        bottomNav.addView(radioTab, new LinearLayout.LayoutParams(0, dp(66), 1));
+        bottomNav.addView(m3uTab, new LinearLayout.LayoutParams(0, dp(66), 1));
         musicTab.setOnClickListener(v -> { setNavSelection(musicTab, radioTab, m3uTab); openMusicLibrary(); });
         radioTab.setOnClickListener(v -> { setNavSelection(radioTab, musicTab, m3uTab); renderStations(); });
         m3uTab.setOnClickListener(v -> { setNavSelection(m3uTab, musicTab, radioTab); showM3uPage(); });
-        root.addView(bottomNav, params(-1, dp(54)));
+        root.addView(bottomNav, params(-1, dp(60)));
 
         setContentView(root);
         renderStations();
     }
 
     private TextView navButton(String symbol, String label, boolean selected) {
-        TextView button = text(symbol + "\n" + label, 12, selected ? GREEN : WHITE, true);
+        TextView button = text(symbol + "\n" + label, 13, selected ? GREEN : WHITE, true);
         button.setGravity(Gravity.CENTER);
         button.setIncludeFontPadding(false);
         button.setLineSpacing(dp(3), 1.0f);
@@ -391,10 +391,12 @@ public class MainActivity extends AppCompatActivity {
         controller.setMediaItems(mediaItems,selected,0L); controller.prepare(); controller.play();
     }
     private void playSingleStation(RadioStation station) {
-        if(controller==null)return;
-        nowPlaying.setText(station.name);playbackStatus.setText("LISTE M3U • "+station.group);
-        MediaMetadata md=new MediaMetadata.Builder().setTitle(station.name).setArtist(station.group).build();
-        controller.setMediaItem(new MediaItem.Builder().setUri(Uri.parse(station.url)).setMediaMetadata(md).build());controller.prepare();controller.play();
+        if (controller != null) controller.pause();
+        android.content.Intent intent = new android.content.Intent(this, M3uPlayerActivity.class);
+        intent.putExtra("stream_url", station.url);
+        intent.putExtra("stream_title", station.name);
+        intent.putExtra("stream_group", station.group);
+        startActivity(intent);
     }
 
     private void togglePlayback() {
@@ -428,6 +430,8 @@ public class MainActivity extends AppCompatActivity {
         if (!musicTracks.isEmpty()) { renderMusicFolders(); return; }
         scanMusicLibrary();
     }
+    private LinearLayout musicFolderContainer;
+
     private void renderMusicFolders() {
         stationContainer.removeAllViews();
         pageTitle.setText("Mes dossiers de musique");
@@ -440,6 +444,26 @@ public class MainActivity extends AppCompatActivity {
             preferences.edit().remove("music_cache").apply();
             scanMusicLibrary();
         });
+
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setTextColor(WHITE);
+        search.setHintTextColor(MUTED);
+        search.setHint("Rechercher une chanson ou un artiste…");
+        search.setPadding(dp(13),dp(8),dp(13),dp(8));
+        search.setBackground(borderedRound(CARD,BORDER,13));
+        LinearLayout.LayoutParams sp=params(-1,dp(48));sp.bottomMargin=dp(9);
+        stationContainer.addView(search,sp);
+
+        musicResultsContainer = new LinearLayout(this);
+        musicResultsContainer.setOrientation(LinearLayout.VERTICAL);
+        musicResultsContainer.setVisibility(android.view.View.GONE);
+        stationContainer.addView(musicResultsContainer,params(-1,-2));
+
+        musicFolderContainer = new LinearLayout(this);
+        musicFolderContainer.setOrientation(LinearLayout.VERTICAL);
+        stationContainer.addView(musicFolderContainer,params(-1,-2));
+
         Map<String,List<MusicTrack>> folders=new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (MusicTrack track : musicTracks) {
             String folderName=displayMusicFolderName(track.folder);
@@ -449,28 +473,42 @@ public class MainActivity extends AppCompatActivity {
         int total=musicTracks.size();
         stationCount.setText(folders.size()+" DOSSIERS • "+total+" TITRES");
         if (folders.isEmpty()) {
-            stationContainer.addView(text("Aucun dossier musical trouvé. Appuie sur ↻ pour scanner.",13,MUTED,false));
-            return;
+            musicFolderContainer.addView(text("Aucun dossier musical trouvé. Appuie sur ↻ pour scanner.",13,MUTED,false));
+        } else {
+            for (Map.Entry<String,List<MusicTrack>> entry : folders.entrySet()) {
+                String folder=entry.getKey();
+                List<MusicTrack> tracks=entry.getValue();
+                LinearLayout card=new LinearLayout(this);
+                card.setGravity(Gravity.CENTER_VERTICAL);
+                card.setPadding(dp(14),dp(12),dp(12),dp(12));
+                card.setBackground(borderedRound(CARD,BORDER,16));
+                LinearLayout.LayoutParams cp=params(-1,dp(72));cp.bottomMargin=dp(9);
+                musicFolderContainer.addView(card,cp);
+                TextView icon=text("▣",25,GREEN,true);icon.setGravity(Gravity.CENTER);
+                card.addView(icon,params(dp(48),dp(48)));
+                LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);info.setGravity(Gravity.CENTER_VERTICAL);
+                info.setPadding(dp(12),0,dp(4),0);card.addView(info,new LinearLayout.LayoutParams(0,-1,1));
+                info.addView(text(folder,14,WHITE,true));
+                TextView sub=text(tracks.size()+" titres",9,MUTED,false);
+                LinearLayout.LayoutParams subp=params(-1,-2);subp.topMargin=dp(4);info.addView(sub,subp);
+                TextView arrow=text("›",28,MUTED,false);card.addView(arrow,params(dp(24),-2));
+                card.setOnClickListener(v -> showFolderPlaylist(folder,tracks));
+            }
         }
-        for (Map.Entry<String,List<MusicTrack>> entry : folders.entrySet()) {
-            String folder=entry.getKey();
-            List<MusicTrack> tracks=entry.getValue();
-            LinearLayout card=new LinearLayout(this);
-            card.setGravity(Gravity.CENTER_VERTICAL);
-            card.setPadding(dp(14),dp(12),dp(12),dp(12));
-            card.setBackground(borderedRound(CARD,BORDER,16));
-            LinearLayout.LayoutParams cp=params(-1,dp(72));cp.bottomMargin=dp(9);
-            stationContainer.addView(card,cp);
-            TextView icon=text("▣",25,GREEN,true);icon.setGravity(Gravity.CENTER);
-            card.addView(icon,params(dp(48),dp(48)));
-            LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);info.setGravity(Gravity.CENTER_VERTICAL);
-            info.setPadding(dp(12),0,dp(4),0);card.addView(info,new LinearLayout.LayoutParams(0,-1,1));
-            info.addView(text(folder,14,WHITE,true));
-            TextView sub=text(tracks.size()+" titres",9,MUTED,false);
-            LinearLayout.LayoutParams sp=params(-1,-2);sp.topMargin=dp(4);info.addView(sub,sp);
-            TextView arrow=text("›",28,MUTED,false);card.addView(arrow,params(dp(24),-2));
-            card.setOnClickListener(v -> showFolderPlaylist(folder,tracks));
-        }
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,int st,int count,int after) {}
+            @Override public void onTextChanged(CharSequence s,int st,int before,int count) {
+                currentMusicTracks = new ArrayList<>(musicTracks);
+                currentMusicQuery = s.toString().trim();
+                musicVisibleLimit = 100;
+                boolean searching = !currentMusicQuery.isEmpty();
+                musicFolderContainer.setVisibility(searching ? android.view.View.GONE : android.view.View.VISIBLE);
+                musicResultsContainer.setVisibility(searching ? android.view.View.VISIBLE : android.view.View.GONE);
+                if (searching) renderMusicSearchResults();
+                else stationCount.setText(folders.size()+" DOSSIERS • "+total+" TITRES");
+            }
+            @Override public void afterTextChanged(android.text.Editable e) {}
+        });
     }
     private void scanMusicLibrary() {
         Toast.makeText(this, "Recherche des dossiers musicaux…", Toast.LENGTH_SHORT).show();
