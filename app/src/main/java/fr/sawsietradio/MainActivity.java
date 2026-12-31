@@ -571,7 +571,12 @@ public class MainActivity extends AppCompatActivity {
     private GradientDrawable round(int color, int radius) {
         GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); return d;
     }
-    private GradientDrawable borderedRound(int color, int stroke, int radius) {\n        GradientDrawable d = round(color, radius);\n        d.setStroke(dp(1), stroke);\n        return d;\n    }\n    private GradientDrawable gradient(int[] colors, int radius) {
+    private GradientDrawable borderedRound(int color, int stroke, int radius) {
+        GradientDrawable d = round(color, radius);
+        d.setStroke(dp(1), stroke);
+        return d;
+    }
+    private GradientDrawable gradient(int[] colors, int radius) {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, colors);
         d.setCornerRadius(dp(radius)); return d;
     }
