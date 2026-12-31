@@ -412,8 +412,9 @@ public class MainActivity extends AppCompatActivity {
         });
         Map<String,List<MusicTrack>> folders=new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (MusicTrack track : musicTracks) {
-            if (!folders.containsKey(track.folder)) folders.put(track.folder,new ArrayList<>());
-            folders.get(track.folder).add(track);
+            String folderName=displayMusicFolderName(track.folder);
+            if (!folders.containsKey(folderName)) folders.put(folderName,new ArrayList<>());
+            folders.get(folderName).add(track);
         }
         int total=musicTracks.size();
         stationCount.setText(folders.size()+" DOSSIERS • "+total+" TITRES");
@@ -483,6 +484,21 @@ public class MainActivity extends AppCompatActivity {
             int slash=p.lastIndexOf("/"); if(slash>=0)p=p.substring(0,slash);
             int storage=p.indexOf("/storage/"); if(storage>=0)p=p.substring(storage+1);
         }
+        return displayMusicFolderName(p);
+    }
+
+    // Hide the generic Music root and show the actual folder name.
+    // Also normalizes old cached paths so users do not need to rescan.
+    private String displayMusicFolderName(String path) {
+        if(path==null||path.trim().isEmpty()) return "Musique";
+        String p=path.replace("\\\\","/");
+        while(p.startsWith("/")) p=p.substring(1);
+        while(p.endsWith("/")) p=p.substring(0,p.length()-1);
+        if(p.equalsIgnoreCase("Music") || p.equalsIgnoreCase("Musique")) return "Musique";
+        if(p.regionMatches(true,0,"Music/",0,6)) p=p.substring(6);
+        if(p.regionMatches(true,0,"Musique/",0,8)) p=p.substring(8);
+        while(p.startsWith("/")) p=p.substring(1);
+        while(p.endsWith("/")) p=p.substring(0,p.length()-1);
         return p.isEmpty()?"Musique":p;
     }
     private void loadMusicCache() {
@@ -530,7 +546,7 @@ public class MainActivity extends AppCompatActivity {
     }
     private void showFolderPlaylist(String folder,List<MusicTrack> tracks) {
         stationContainer.removeAllViews();
-        pageTitle.setText(folder);
+        pageTitle.setText(displayMusicFolderName(folder));
         pageAction.setVisibility(android.view.View.VISIBLE);
         pageAction.setText("‹");
         pageAction.setOnClickListener(v -> renderMusicFolders());
