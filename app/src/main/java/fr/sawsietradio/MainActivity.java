@@ -562,20 +562,53 @@ public class MainActivity extends AppCompatActivity {
             .setPositiveButton("Fermer",null).setNeutralButton("Scanner à nouveau",(d,w)->{musicTracks.clear();preferences.edit().remove("music_cache").apply();scanMusicLibrary();}).show();
     }
     private void showFolderPlaylist(String folder,List<MusicTrack> tracks) {
-        LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(dp(10),dp(4),dp(10),dp(4));
-        TextView count=text(tracks.size()+" MORCEAUX",10,GREEN,true);layout.addView(count);
-        ListView list=new ListView(this);
-        ArrayAdapter<MusicTrack> adapter=new ArrayAdapter<MusicTrack>(this,android.R.layout.simple_list_item_2,android.R.id.text1,tracks) {
-            @Override public android.view.View getView(int position,android.view.View convertView,android.view.ViewGroup parent) {
-                android.view.View row=super.getView(position,convertView,parent);
-                TextView t1=row.findViewById(android.R.id.text1),t2=row.findViewById(android.R.id.text2);
-                MusicTrack t=getItem(position);t1.setText(t.title);t1.setTextColor(WHITE);t2.setText(t.artist);t2.setTextColor(MUTED);return row;
-            }
-        };
-        list.setAdapter(adapter);list.setOnItemClickListener((p,v,pos,id)->playMusicQueue(tracks,pos));
-        layout.addView(list,new LinearLayout.LayoutParams(-1,dp(390)));
-        new AlertDialog.Builder(this).setTitle("♫  "+folder).setView(layout)
-            .setPositiveButton("Fermer",null).setNeutralButton("▶ Tout lire",(d,w)->playMusicQueue(tracks,0)).show();
+        stationContainer.removeAllViews();
+        pageTitle.setText(folder);
+        pageAction.setVisibility(android.view.View.VISIBLE);
+        pageAction.setText("‹");
+        pageAction.setOnClickListener(v -> renderMusicFolders());
+        stationCount.setVisibility(android.view.View.VISIBLE);
+        stationCount.setText(tracks.size()+" MORCEAUX");
+
+        TextView playAll=actionButton("▶  TOUT LIRE",true);
+        playAll.setTextSize(13);
+        LinearLayout.LayoutParams pp=params(-1,dp(44));pp.bottomMargin=dp(12);
+        stationContainer.addView(playAll,pp);
+        playAll.setOnClickListener(v -> playMusicQueue(tracks,0));
+
+        for(int i=0;i<tracks.size();i++) {
+            final int index=i;
+            MusicTrack track=tracks.get(i);
+            LinearLayout card=new LinearLayout(this);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setPadding(dp(10),dp(8),dp(10),dp(8));
+            card.setBackground(borderedRound(CARD,BORDER,13));
+            LinearLayout.LayoutParams cp=params(-1,dp(68));cp.bottomMargin=dp(6);
+            stationContainer.addView(card,cp);
+
+            TextView musicIcon=text("♫",21,GREEN,true);
+            musicIcon.setGravity(Gravity.CENTER);
+            musicIcon.setBackground(round(CARD2,11));
+            card.addView(musicIcon,params(dp(46),dp(46)));
+
+            LinearLayout info=new LinearLayout(this);
+            info.setOrientation(LinearLayout.VERTICAL);
+            info.setGravity(Gravity.CENTER_VERTICAL);
+            info.setPadding(dp(11),0,dp(4),0);
+            card.addView(info,new LinearLayout.LayoutParams(0,-1,1));
+            TextView songTitle=text(track.title,13,WHITE,true);
+            songTitle.setMaxLines(2);
+            songTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            info.addView(songTitle);
+            TextView artist=text(track.artist,9,MUTED,false);
+            LinearLayout.LayoutParams ap=params(-1,-2);ap.topMargin=dp(3);
+            info.addView(artist,ap);
+
+            TextView play=text("▶",14,GREEN,true);
+            play.setGravity(Gravity.CENTER);
+            card.addView(play,params(dp(34),dp(44)));
+            card.setOnClickListener(v -> playMusicQueue(tracks,index));
+        }
     }
     private void playMusicQueue(List<MusicTrack> tracks,int start) {
         if(controller==null||tracks.isEmpty())return;
