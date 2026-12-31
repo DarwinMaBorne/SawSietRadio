@@ -29,9 +29,52 @@ jobs:
       - name: Build release APK
         run: gradle assembleRelease --stacktrace
 
-      - name: Upload APK
+      - name: Sign APK when signing secrets are configured
+        id: sign
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets are not configured; keeping the unsigned APK."
+            exit 0
+          fi
+
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/sawsietradio-release.jks"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "apksigner was not found in the Android SDK."
+            exit 1
+          fi
+
+          "$APKSIGNER" sign \
+            --ks "$RUNNER_TEMP/sawsietradio-release.jks" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEY_PASSWORD \
+            --out app/build/outputs/apk/release/SawSietRadio-signed.apk \
+            "$APK"
+
+          "$APKSIGNER" verify --verbose app/build/outputs/apk/release/SawSietRadio-signed.apk
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload signed APK
+        if: steps.sign.outputs.signed == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: SawSietRadio-release
-          path: app/build/outputs/apk/release/*.apk
+          name: SawSietRadio-signed
+          path: app/build/outputs/apk/release/SawSietRadio-signed.apk
+          if-no-files-found: error
+
+      - name: Upload unsigned APK (until signing is configured)
+        if: steps.sign.outputs.signed != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SawSietRadio-unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
