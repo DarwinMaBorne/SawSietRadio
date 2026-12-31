@@ -31,6 +31,13 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity {
     private static final int BG = Color.rgb(10, 14, 23);
@@ -55,6 +62,7 @@ public class MainActivity extends AppCompatActivity {
     private MediaController controller;
     private ListenableFuture<MediaController> controllerFuture;
     private SharedPreferences preferences;
+    private static final int PICK_M3U_FILE = 731;
 
     private static class RadioStation {
         String name, url;
@@ -170,14 +178,27 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout.LayoutParams ap = params(dp(44), dp(42)); ap.leftMargin = dp(8);
         heading.addView(add, ap);
         add.setOnClickListener(v -> showAddDialog());
+        LinearLayout mediaButtons = new LinearLayout(this);
+        mediaButtons.setOrientation(LinearLayout.HORIZONTAL);
+        mediaButtons.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams mbp = params(-1, dp(44));
+        mbp.bottomMargin = dp(10);
+        Button m3u = new Button(this);
+        m3u.setText("☷  M3U");
+        m3u.setTextSize(12);
+        m3u.setTextColor(BG);
+        m3u.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GREEN));
+        mediaButtons.addView(m3u, new LinearLayout.LayoutParams(0, -1, 1));
         Button youtube = new Button(this);
-        youtube.setText("YouTube");
+        youtube.setText("▶  YouTube");
         youtube.setTextSize(12);
         youtube.setTextColor(BG);
         youtube.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GREEN));
-        LinearLayout.LayoutParams yp = params(-1, dp(44));
-        yp.bottomMargin = dp(10);
-        root.addView(youtube, yp);
+        LinearLayout.LayoutParams ybp = new LinearLayout.LayoutParams(0, -1, 1);
+        ybp.leftMargin = dp(8);
+        mediaButtons.addView(youtube, ybp);
+        root.addView(mediaButtons, mbp);
+        m3u.setOnClickListener(v -> showM3uDialog());
         youtube.setOnClickListener(v -> showYouTubeDialog());
         root.addView(heading, hp);
 
@@ -284,6 +305,118 @@ public class MainActivity extends AppCompatActivity {
                 }
                 stations.add(new RadioStation(n, u)); saveStations(); renderStations();
             }).show();
+    }
+
+    private void showM3uDialog() {
+        EditText link = new EditText(this);
+        link.setSingleLine(true);
+        link.setHint("Colle le lien direct du fichier .m3u");
+        link.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        new AlertDialog.Builder(this).setTitle("Importer une liste M3U")
+            .setMessage("Ajoute une liste de radios au format M3U, ou importe un fichier depuis le téléphone.")
+            .setView(link)
+            .setNeutralButton("Choisir un fichier", (d, w) -> {
+                android.content.Intent pick = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+                pick.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+                pick.setType("*/*");
+                startActivityForResult(pick, PICK_M3U_FILE);
+            })
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Importer le lien", (d, w) -> {
+                String value = link.getText().toString().trim();
+                if (!(value.startsWith("https://") || value.startsWith("http://"))) {
+                    Toast.makeText(this, "Entre un lien HTTP/HTTPS valide", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                importM3uFromUrl(value);
+            }).show();
+    }
+
+    private void importM3uFromUrl(String address) {
+        Toast.makeText(this, "Chargement de la liste M3U…", Toast.LENGTH_SHORT).show();
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        executor.execute(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(address).openConnection();
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(20000);
+                connection.setInstanceFollowRedirects(true);
+                connection.setRequestProperty("User-Agent", "SawSietRadio/1.5");
+                try (InputStream input = connection.getInputStream()) {
+                    List<RadioStation> imported = parseM3u(input, address);
+                    runOnUiThread(() -> finishM3uImport(imported));
+                }
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(this, "Impossible de lire la liste M3U : " + e.getMessage(), Toast.LENGTH_LONG).show());
+            } finally {
+                if (connection != null) connection.disconnect();
+                executor.shutdown();
+            }
+        });
+    }
+
+    private List<RadioStation> parseM3u(InputStream input, String baseAddress) throws Exception {
+        List<RadioStation> result = new ArrayList<>();
+        BufferedReader reader = new BufferedReader(new InputStreamReader(input, java.nio.charset.StandardCharsets.UTF_8));
+        String line;
+        String pendingName = null;
+        boolean hlsManifest = false;
+        List<String> lines = new ArrayList<>();
+        while ((line = reader.readLine()) != null) lines.add(line.trim());
+        for (String item : lines) {
+            if (item.startsWith("#EXT-X-")) { hlsManifest = true; break; }
+        }
+        if (hlsManifest) {
+            result.add(new RadioStation("Flux M3U8", baseAddress));
+            return result;
+        }
+        for (String item : lines) {
+            if (item.isEmpty()) continue;
+            if (item.startsWith("#EXTINF:")) {
+                int comma = item.indexOf(',');
+                pendingName = comma >= 0 && comma + 1 < item.length() ? item.substring(comma + 1).trim() : "Radio M3U";
+            } else if (!item.startsWith("#")) {
+                String stream = item;
+                try { stream = new URL(new URL(baseAddress), item).toString(); } catch (Exception ignored) {}
+                String name = pendingName == null || pendingName.isEmpty() ? "Radio M3U " + (result.size() + 1) : pendingName;
+                result.add(new RadioStation(name, stream));
+                pendingName = null;
+            }
+        }
+        if (result.isEmpty() && (baseAddress.toLowerCase().contains(".m3u8"))) {
+            result.add(new RadioStation("Flux M3U8", baseAddress));
+        }
+        return result;
+    }
+
+    private void finishM3uImport(List<RadioStation> imported) {
+        if (imported == null || imported.isEmpty()) {
+            Toast.makeText(this, "Aucune station trouvée. Vérifie le lien ou le format M3U.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        stations.addAll(imported);
+        saveStations();
+        renderStations();
+        Toast.makeText(this, imported.size() + " station(s) M3U ajoutée(s)", Toast.LENGTH_LONG).show();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_M3U_FILE && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            ExecutorService executor = Executors.newSingleThreadExecutor();
+            executor.execute(() -> {
+                try (InputStream input = getContentResolver().openInputStream(uri)) {
+                    if (input == null) throw new Exception("Fichier inaccessible");
+                    List<RadioStation> imported = parseM3u(input, "");
+                    runOnUiThread(() -> finishM3uImport(imported));
+                } catch (Exception e) {
+                    runOnUiThread(() -> Toast.makeText(this, "Erreur de lecture du fichier : " + e.getMessage(), Toast.LENGTH_LONG).show());
+                } finally { executor.shutdown(); }
+            });
+        }
     }
 
     private void showYouTubeDialog() {
