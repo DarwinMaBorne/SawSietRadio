@@ -170,6 +170,15 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout.LayoutParams ap = params(dp(44), dp(42)); ap.leftMargin = dp(8);
         heading.addView(add, ap);
         add.setOnClickListener(v -> showAddDialog());
+        Button youtube = new Button(this);
+        youtube.setText("YouTube");
+        youtube.setTextSize(12);
+        youtube.setTextColor(BG);
+        youtube.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GREEN));
+        LinearLayout.LayoutParams yp = params(-1, dp(44));
+        yp.bottomMargin = dp(10);
+        root.addView(youtube, yp);
+        youtube.setOnClickListener(v -> showYouTubeDialog());
         root.addView(heading, hp);
 
         ScrollView scroll = new ScrollView(this);
@@ -275,6 +284,51 @@ public class MainActivity extends AppCompatActivity {
                 }
                 stations.add(new RadioStation(n, u)); saveStations(); renderStations();
             }).show();
+    }
+
+    private void showYouTubeDialog() {
+        EditText link = new EditText(this);
+        link.setSingleLine(true);
+        link.setHint("Colle le lien YouTube");
+        link.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        new AlertDialog.Builder(this).setTitle("Lire une vidéo YouTube")
+            .setMessage("La vidéo sera affichée dans l'application. Certaines vidéos interdisent la lecture intégrée.")
+            .setView(link).setNegativeButton("Annuler", null)
+            .setPositiveButton("Lire", (d, w) -> {
+                String value = link.getText().toString().trim();
+                String videoId = extractYouTubeId(value);
+                if (videoId == null) {
+                    Toast.makeText(this, "Lien YouTube invalide", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                android.content.Intent intent = new android.content.Intent(this, YouTubeActivity.class);
+                intent.putExtra("video_id", videoId);
+                startActivity(intent);
+            }).show();
+    }
+
+    private String extractYouTubeId(String value) {
+        try {
+            Uri uri = Uri.parse(value);
+            String host = uri.getHost();
+            if (host == null) return null;
+            String id = null;
+            if (host.equals("youtu.be") || host.endsWith(".youtu.be")) {
+                id = uri.getLastPathSegment();
+            } else if (host.equals("youtube.com") || host.endsWith(".youtube.com")
+                    || host.equals("m.youtube.com")) {
+                id = uri.getQueryParameter("v");
+                if (id == null) {
+                    List<String> parts = uri.getPathSegments();
+                    if (parts.size() >= 2 && (parts.get(0).equals("shorts")
+                            || parts.get(0).equals("embed") || parts.get(0).equals("live"))) {
+                        id = parts.get(1);
+                    }
+                }
+            }
+            if (id != null && id.matches("[A-Za-z0-9_-]{11}")) return id;
+        } catch (Exception ignored) {}
+        return null;
     }
 
     private void loadStations() {
