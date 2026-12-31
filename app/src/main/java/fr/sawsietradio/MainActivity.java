@@ -207,8 +207,8 @@ public class MainActivity extends AppCompatActivity {
         bottomNav.setGravity(Gravity.CENTER);
         bottomNav.setPadding(0, dp(5), 0, dp(2));
         bottomNav.setBackgroundColor(BG);
-        TextView musicTab = navButton("◉", "Lecteur", true);
-        TextView radioTab = navButton("◉", "Radio", false);
+        TextView musicTab = navButton("◉", "Lecteur", false);
+        TextView radioTab = navButton("◉", "Radio", true);
         TextView m3uTab = navButton("☷", "M3U", false);
         bottomNav.addView(musicTab, new LinearLayout.LayoutParams(0, dp(52), 1));
         bottomNav.addView(radioTab, new LinearLayout.LayoutParams(0, dp(52), 1));
@@ -223,7 +223,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private TextView navButton(String symbol, String label, boolean selected) {
-        TextView button = text(symbol + "\\n" + label, 10, selected ? GREEN : MUTED, true);
+        TextView button = text(symbol + "\n" + label, 10, selected ? GREEN : MUTED, true);
         button.setGravity(Gravity.CENTER);
         button.setLineSpacing(0, 0.9f);
         button.setPadding(0, dp(3), 0, 0);
