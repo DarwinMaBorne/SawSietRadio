@@ -138,6 +138,13 @@ public class MainActivity extends AppCompatActivity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20), dp(18), dp(20), dp(8));
         root.setBackgroundColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        if (Build.VERSION.SDK_INT >= 26) getWindow().getDecorView().setSystemUiVisibility(0);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            int bottomInset = insets.getSystemWindowInsetBottom();
+            view.setPadding(dp(20), dp(18), dp(20), dp(8) + bottomInset);
+            return insets;
+        });
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -205,8 +212,9 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout bottomNav = new LinearLayout(this);
         bottomNav.setGravity(Gravity.CENTER);
-        bottomNav.setPadding(0, dp(5), 0, dp(2));
+        bottomNav.setPadding(0, dp(4), 0, dp(4));
         bottomNav.setBackgroundColor(BG);
+        bottomNav.setElevation(dp(8));
         TextView musicTab = navButton("◉", "Lecteur", false);
         TextView radioTab = navButton("◉", "Radio", true);
         TextView m3uTab = navButton("☷", "M3U", false);
@@ -223,17 +231,25 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private TextView navButton(String symbol, String label, boolean selected) {
-        TextView button = text(symbol + "\n" + label, 10, selected ? GREEN : MUTED, true);
+        TextView button = text(symbol + "\n" + label, 11, selected ? GREEN : WHITE, true);
         button.setGravity(Gravity.CENTER);
-        button.setLineSpacing(0, 0.9f);
-        button.setPadding(0, dp(3), 0, 0);
+        button.setIncludeFontPadding(true);
+        button.setLineSpacing(dp(1), 1.0f);
+        button.setPadding(dp(3), dp(2), dp(3), dp(2));
+        button.setMinHeight(dp(48));
+        button.setBackground(borderedRound(selected ? Color.rgb(31, 48, 55) : BG,
+                selected ? GREEN : BG, 12));
+        button.setClickable(true);
         return button;
     }
 
     private void setNavSelection(TextView selected, TextView other1, TextView other2) {
         selected.setTextColor(GREEN);
-        other1.setTextColor(MUTED);
-        other2.setTextColor(MUTED);
+        selected.setBackground(borderedRound(Color.rgb(31, 48, 55), GREEN, 12));
+        other1.setTextColor(WHITE);
+        other1.setBackground(round(BG, 12));
+        other2.setTextColor(WHITE);
+        other2.setBackground(round(BG, 12));
     }
 
     private TextView actionButton(String label, boolean primary) {
