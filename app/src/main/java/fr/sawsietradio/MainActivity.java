@@ -109,7 +109,7 @@ public class MainActivity extends AppCompatActivity {
                 controller = controllerFuture.get();
                 controller.addListener(new Player.Listener() {
                     @Override public void onIsPlayingChanged(boolean playing) {
-                        playPause.setText(playing ? "Ⅱ   PAUSE" : "▶   LECTURE");
+                        playPause.setText(playing ? "Ⅱ" : "▶");
                         if (playing && playbackStatus.getText().toString().equals("PRÊT À ÉCOUTER")) playbackStatus.setText("EN COURS DE LECTURE");
                     }
                     @Override public void onMediaItemTransition(MediaItem item, int reason) {
@@ -117,13 +117,13 @@ public class MainActivity extends AppCompatActivity {
                     }
                     @Override public void onPlayerError(PlaybackException error) {
                         playbackStatus.setText("ERREUR DE LECTURE");
-                        playPause.setText("▶   RÉESSAYER");
+                        playPause.setText("▶");
                         Toast.makeText(MainActivity.this,
                             "Flux indisponible : " + error.getErrorCodeName(), Toast.LENGTH_LONG).show();
                     }
                 });
                 if (controller.isPlaying()) {
-                    playPause.setText("Ⅱ   PAUSE");
+                    playPause.setText("Ⅱ");
                     playbackStatus.setText("EN DIRECT • CONNECTÉ");
                 }
             } catch (ExecutionException | InterruptedException e) {
@@ -193,20 +193,28 @@ public class MainActivity extends AppCompatActivity {
         // Compact persistent player above the bottom navigation.
         LinearLayout miniPlayer = new LinearLayout(this);
         miniPlayer.setGravity(Gravity.CENTER_VERTICAL);
-        miniPlayer.setPadding(dp(12), dp(8), dp(10), dp(8));
-        miniPlayer.setBackground(round(Color.rgb(48, 34, 83), 13));
+        miniPlayer.setPadding(dp(14), dp(8), dp(12), dp(8));
+        miniPlayer.setBackground(round(Color.rgb(48, 34, 83), 16));
+        miniPlayer.setMinimumHeight(dp(70));
         LinearLayout miniInfo = new LinearLayout(this);
         miniInfo.setOrientation(LinearLayout.VERTICAL);
         miniInfo.setGravity(Gravity.CENTER_VERTICAL);
-        miniInfo.addView(nowPlaying = text("Aucune lecture", 12, WHITE, true));
-        miniInfo.addView(playbackStatus = text("PRÊT À ÉCOUTER", 9, MUTED, false));
-        miniPlayer.addView(miniInfo, new LinearLayout.LayoutParams(0, dp(42), 1));
-        playPause = text("▶", 17, WHITE, true);
+        nowPlaying = text("Aucune lecture", 13, WHITE, true);
+        nowPlaying.setSingleLine(true);
+        nowPlaying.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        miniInfo.addView(nowPlaying);
+        playbackStatus = text("PRÊT À ÉCOUTER", 10, MUTED, false);
+        playbackStatus.setSingleLine(true);
+        playbackStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        miniInfo.addView(playbackStatus);
+        miniPlayer.addView(miniInfo, new LinearLayout.LayoutParams(0, dp(48), 1));
+        playPause = text("▶", 22, WHITE, true);
         playPause.setGravity(Gravity.CENTER);
+        playPause.setIncludeFontPadding(false);
         playPause.setBackground(round(CARD2, 30));
-        miniPlayer.addView(playPause, params(dp(42), dp(42)));
+        miniPlayer.addView(playPause, params(dp(50), dp(50)));
         playPause.setOnClickListener(v -> togglePlayback());
-        LinearLayout.LayoutParams miniParams = params(-1, dp(58));
+        LinearLayout.LayoutParams miniParams = params(-1, dp(72));
         miniParams.topMargin = dp(7);
         root.addView(miniPlayer, miniParams);
 
@@ -215,12 +223,12 @@ public class MainActivity extends AppCompatActivity {
         bottomNav.setPadding(0, dp(4), 0, dp(4));
         bottomNav.setBackgroundColor(BG);
         bottomNav.setElevation(dp(8));
-        TextView musicTab = navButton("◉", "Lecteur", false);
-        TextView radioTab = navButton("◉", "Radio", true);
+        TextView musicTab = navButton("♫", "Lecteur", false);
+        TextView radioTab = navButton("◖))", "Radio", true);
         TextView m3uTab = navButton("☷", "M3U", false);
-        bottomNav.addView(musicTab, new LinearLayout.LayoutParams(0, dp(52), 1));
-        bottomNav.addView(radioTab, new LinearLayout.LayoutParams(0, dp(52), 1));
-        bottomNav.addView(m3uTab, new LinearLayout.LayoutParams(0, dp(52), 1));
+        bottomNav.addView(musicTab, new LinearLayout.LayoutParams(0, dp(60), 1));
+        bottomNav.addView(radioTab, new LinearLayout.LayoutParams(0, dp(60), 1));
+        bottomNav.addView(m3uTab, new LinearLayout.LayoutParams(0, dp(60), 1));
         musicTab.setOnClickListener(v -> { setNavSelection(musicTab, radioTab, m3uTab); openMusicLibrary(); });
         radioTab.setOnClickListener(v -> { setNavSelection(radioTab, musicTab, m3uTab); renderStations(); });
         m3uTab.setOnClickListener(v -> { setNavSelection(m3uTab, musicTab, radioTab); showM3uPage(); });
@@ -231,14 +239,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private TextView navButton(String symbol, String label, boolean selected) {
-        TextView button = text(symbol + "\n" + label, 11, selected ? GREEN : WHITE, true);
+        TextView button = text(symbol + "\n" + label, 12, selected ? GREEN : WHITE, true);
         button.setGravity(Gravity.CENTER);
-        button.setIncludeFontPadding(true);
-        button.setLineSpacing(dp(1), 1.0f);
-        button.setPadding(dp(3), dp(2), dp(3), dp(2));
-        button.setMinHeight(dp(48));
+        button.setIncludeFontPadding(false);
+        button.setLineSpacing(dp(3), 1.0f);
+        button.setPadding(dp(3), dp(5), dp(3), dp(5));
+        button.setMinHeight(dp(56));
         button.setBackground(borderedRound(selected ? Color.rgb(31, 48, 55) : BG,
-                selected ? GREEN : BG, 12));
+                selected ? GREEN : BG, 14));
         button.setClickable(true);
         return button;
     }
@@ -363,7 +371,7 @@ public class MainActivity extends AppCompatActivity {
         }
         nowPlaying.setText(station.name);
         playbackStatus.setText("CONNEXION AU FLUX…");
-        playPause.setText("…  CONNEXION");
+        playPause.setText("…");
         List<RadioStation> radioQueue = new ArrayList<>();
         for (RadioStation item : stations) if ("RADIO".equals(item.group)) radioQueue.add(item);
         List<MediaItem> mediaItems = new ArrayList<>(); int selected = 0;
