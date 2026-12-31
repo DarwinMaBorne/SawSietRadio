@@ -78,6 +78,13 @@ public class YouTubeActivity extends AppCompatActivity {
         webView.loadDataWithBaseURL("https://fr.sawsietradio/", html, "text/html", "UTF-8", null);
     }
 
+    private android.graphics.drawable.GradientDrawable makeCloseBackground() {
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setColor(Color.rgb(36, 43, 55));
+        shape.setCornerRadius(24);
+        return shape;
+    }
+
     @Override
     public void onBackPressed() {
         if (webView != null) webView.stopLoading();
