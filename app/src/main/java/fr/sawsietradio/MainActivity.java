@@ -79,6 +79,12 @@ public class MainActivity extends AppCompatActivity {
     private static final int REQUEST_AUDIO_PERMISSION = 732;
     private final List<MusicTrack> musicTracks = new ArrayList<>();
     private boolean musicCacheLoaded = false;
+    private LinearLayout m3uResultsContainer, musicResultsContainer;
+    private TextView m3uCountView, musicCountView;
+    private int m3uVisibleLimit = 100, musicVisibleLimit = 100;
+    private String currentM3uQuery = "", currentMusicQuery = "";
+    private List<RadioStation> currentM3uChannels = new ArrayList<>();
+    private List<MusicTrack> currentMusicTracks = new ArrayList<>();
     private static class MusicTrack {
         Uri uri; String title, artist, album, folder;
         MusicTrack(Uri uri, String title, String artist, String album, String folder) { this.uri=uri; this.title=title; this.artist=artist; this.album=album; this.folder=folder; }
@@ -575,29 +581,77 @@ public class MainActivity extends AppCompatActivity {
         pageAction.setText("‹");
         pageAction.setOnClickListener(v -> renderMusicFolders());
         stationCount.setVisibility(android.view.View.VISIBLE);
-        stationCount.setText(tracks.size()+" MORCEAUX");
+        currentMusicTracks = new ArrayList<>(tracks);
+        currentMusicQuery = "";
+        musicVisibleLimit = 100;
+
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setTextColor(WHITE);
+        search.setHintTextColor(MUTED);
+        search.setHint("Rechercher une chanson ou un artiste…");
+        search.setCompoundDrawablePadding(dp(8));
+        search.setPadding(dp(13),dp(8),dp(13),dp(8));
+        search.setBackground(borderedRound(CARD,BORDER,13));
+        LinearLayout.LayoutParams sp=params(-1,dp(48));sp.bottomMargin=dp(9);
+        stationContainer.addView(search,sp);
 
         TextView playAll=actionButton("▶  TOUT LIRE",true);
         playAll.setTextSize(13);
-        LinearLayout.LayoutParams pp=params(-1,dp(44));pp.bottomMargin=dp(12);
+        LinearLayout.LayoutParams pp=params(-1,dp(44));pp.bottomMargin=dp(8);
         stationContainer.addView(playAll,pp);
-        playAll.setOnClickListener(v -> playMusicQueue(tracks,0));
+        musicResultsContainer = new LinearLayout(this);
+        musicResultsContainer.setOrientation(LinearLayout.VERTICAL);
+        stationContainer.addView(musicResultsContainer,params(-1,-2));
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count) {
+                currentMusicQuery=s.toString().trim();
+                musicVisibleLimit=100;
+                renderMusicSearchResults();
+            }
+            @Override public void afterTextChanged(android.text.Editable e) {}
+        });
+        renderMusicSearchResults();
+        playAll.setOnClickListener(v -> {
+            List<MusicTrack> matching=getMatchingMusicTracks();
+            if(!matching.isEmpty()) playMusicQueue(matching,0);
+        });
+    }
 
-        for(int i=0;i<tracks.size();i++) {
+    private List<MusicTrack> getMatchingMusicTracks() {
+        List<MusicTrack> matches=new ArrayList<>();
+        String q=currentMusicQuery.toLowerCase(java.util.Locale.ROOT);
+        for(MusicTrack t:currentMusicTracks) {
+            String hay=(t.title+" "+t.artist+" "+t.album).toLowerCase(java.util.Locale.ROOT);
+            if(q.isEmpty()||hay.contains(q)) matches.add(t);
+        }
+        return matches;
+    }
+
+    private void renderMusicSearchResults() {
+        if(musicResultsContainer==null)return;
+        musicResultsContainer.removeAllViews();
+        List<MusicTrack> matches=getMatchingMusicTracks();
+        stationCount.setText(matches.size()+" / "+currentMusicTracks.size()+" MORCEAUX");
+        if(matches.isEmpty()) {
+            musicResultsContainer.addView(text("Aucun résultat pour cette recherche.",13,MUTED,false));
+            return;
+        }
+        int count=Math.min(musicVisibleLimit,matches.size());
+        for(int i=0;i<count;i++) {
             final int index=i;
-            MusicTrack track=tracks.get(i);
+            MusicTrack track=matches.get(i);
             LinearLayout card=new LinearLayout(this);
             card.setGravity(Gravity.CENTER_VERTICAL);
             card.setPadding(dp(10),dp(8),dp(10),dp(8));
             card.setBackground(borderedRound(CARD,BORDER,13));
             LinearLayout.LayoutParams cp=params(-1,dp(68));cp.bottomMargin=dp(6);
-            stationContainer.addView(card,cp);
-
+            musicResultsContainer.addView(card,cp);
             TextView musicIcon=text("♫",21,GREEN,true);
             musicIcon.setGravity(Gravity.CENTER);
             musicIcon.setBackground(round(CARD2,11));
             card.addView(musicIcon,params(dp(46),dp(46)));
-
             LinearLayout info=new LinearLayout(this);
             info.setOrientation(LinearLayout.VERTICAL);
             info.setGravity(Gravity.CENTER_VERTICAL);
@@ -610,11 +664,16 @@ public class MainActivity extends AppCompatActivity {
             TextView artist=text(track.artist,9,MUTED,false);
             LinearLayout.LayoutParams ap=params(-1,-2);ap.topMargin=dp(3);
             info.addView(artist,ap);
-
             TextView play=text("▶",14,GREEN,true);
             play.setGravity(Gravity.CENTER);
             card.addView(play,params(dp(34),dp(44)));
-            card.setOnClickListener(v -> playMusicQueue(tracks,index));
+            card.setOnClickListener(v -> playMusicQueue(matches,index));
+        }
+        if(count<matches.size()) {
+            TextView more=actionButton("AFFICHER 100 DE PLUS  ("+(matches.size()-count)+")",false);
+            LinearLayout.LayoutParams mp=params(-1,dp(44));mp.topMargin=dp(5);
+            musicResultsContainer.addView(more,mp);
+            more.setOnClickListener(v->{musicVisibleLimit+=100;renderMusicSearchResults();});
         }
     }
     private void playMusicQueue(List<MusicTrack> tracks,int start) {
@@ -658,34 +717,66 @@ public class MainActivity extends AppCompatActivity {
         pageAction.setText("+");
         pageAction.setOnClickListener(v -> showM3uDialog());
         stationCount.setVisibility(android.view.View.VISIBLE);
-        List<RadioStation> channels=new ArrayList<>();
-        for(RadioStation st:stations) if(!"RADIO".equals(st.group)) channels.add(st);
-        Map<String,List<RadioStation>> groups=new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        for(RadioStation st:channels) {
-            if(!groups.containsKey(st.group)) groups.put(st.group,new ArrayList<>());
-            groups.get(st.group).add(st);
+        currentM3uChannels=new ArrayList<>();
+        for(RadioStation st:stations) if(!"RADIO".equals(st.group)) currentM3uChannels.add(st);
+        currentM3uQuery="";
+        m3uVisibleLimit=100;
+        EditText search=new EditText(this);
+        search.setSingleLine(true);
+        search.setTextColor(WHITE);
+        search.setHintTextColor(MUTED);
+        search.setHint("Rechercher une chaîne…");
+        search.setPadding(dp(13),dp(8),dp(13),dp(8));
+        search.setBackground(borderedRound(CARD,BORDER,13));
+        LinearLayout.LayoutParams sp=params(-1,dp(48));sp.bottomMargin=dp(9);
+        stationContainer.addView(search,sp);
+        m3uResultsContainer=new LinearLayout(this);
+        m3uResultsContainer.setOrientation(LinearLayout.VERTICAL);
+        stationContainer.addView(m3uResultsContainer,params(-1,-2));
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count) {
+                currentM3uQuery=s.toString().trim();
+                m3uVisibleLimit=100;
+                renderM3uResults();
+            }
+            @Override public void afterTextChanged(android.text.Editable e) {}
+        });
+        renderM3uResults();
+    }
+
+    private void renderM3uResults() {
+        if(m3uResultsContainer==null)return;
+        m3uResultsContainer.removeAllViews();
+        String q=currentM3uQuery.toLowerCase(java.util.Locale.ROOT);
+        List<RadioStation> matches=new ArrayList<>();
+        for(RadioStation st:currentM3uChannels) {
+            if(q.isEmpty()||(st.name+" "+st.group).toLowerCase(java.util.Locale.ROOT).contains(q)) matches.add(st);
         }
-        stationCount.setText(channels.size()+" CHAÎNES");
-        if(channels.isEmpty()) {
-            stationContainer.addView(text("Aucune chaîne importée. Appuie sur + pour importer un fichier M3U.",13,MUTED,false));
+        stationCount.setText(matches.size()+" / "+currentM3uChannels.size()+" CHAÎNES");
+        if(matches.isEmpty()) {
+            m3uResultsContainer.addView(text(currentM3uChannels.isEmpty()?"Aucune chaîne importée. Appuie sur + pour importer un fichier M3U.":"Aucun résultat pour cette recherche.",13,MUTED,false));
             return;
         }
-        for(Map.Entry<String,List<RadioStation>> entry:groups.entrySet()) {
-            TextView groupTitle=text(entry.getKey(),12,GREEN,true);
-            LinearLayout.LayoutParams gp=params(-1,-2);gp.topMargin=dp(8);gp.bottomMargin=dp(7);
-            stationContainer.addView(groupTitle,gp);
-            for(RadioStation channel:entry.getValue()) {
-                LinearLayout card=new LinearLayout(this);card.setGravity(Gravity.CENTER_VERTICAL);
-                card.setPadding(dp(14),dp(10),dp(12),dp(10));card.setBackground(borderedRound(CARD,BORDER,15));
-                LinearLayout.LayoutParams cp=params(-1,dp(62));cp.bottomMargin=dp(7);stationContainer.addView(card,cp);
-                TextView icon=text("≋",24,GREEN,true);card.addView(icon,params(dp(42),-2));
-                LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);info.setGravity(Gravity.CENTER_VERTICAL);
-                info.setPadding(dp(10),0,0,0);card.addView(info,new LinearLayout.LayoutParams(0,-1,1));
-                info.addView(text(channel.name,13,WHITE,true));
-                info.addView(text(channel.group,9,MUTED,false));
-                TextView play=text("▶",14,GREEN,true);card.addView(play,params(dp(28),dp(42)));
-                card.setOnClickListener(v -> playSingleStation(channel));
-            }
+        int count=Math.min(m3uVisibleLimit,matches.size());
+        for(int i=0;i<count;i++) {
+            RadioStation channel=matches.get(i);
+            LinearLayout card=new LinearLayout(this);card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setPadding(dp(14),dp(10),dp(12),dp(10));card.setBackground(borderedRound(CARD,BORDER,15));
+            LinearLayout.LayoutParams cp=params(-1,dp(62));cp.bottomMargin=dp(7);m3uResultsContainer.addView(card,cp);
+            TextView icon=text("≋",24,GREEN,true);card.addView(icon,params(dp(42),-2));
+            LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);info.setGravity(Gravity.CENTER_VERTICAL);
+            info.setPadding(dp(10),0,0,0);card.addView(info,new LinearLayout.LayoutParams(0,-1,1));
+            info.addView(text(channel.name,13,WHITE,true));
+            info.addView(text(channel.group,9,MUTED,false));
+            TextView play=text("▶",14,GREEN,true);card.addView(play,params(dp(28),dp(42)));
+            card.setOnClickListener(v -> playSingleStation(channel));
+        }
+        if(count<matches.size()) {
+            TextView more=actionButton("AFFICHER 100 DE PLUS  ("+(matches.size()-count)+")",false);
+            LinearLayout.LayoutParams mp=params(-1,dp(44));mp.topMargin=dp(5);
+            m3uResultsContainer.addView(more,mp);
+            more.setOnClickListener(v->{m3uVisibleLimit+=100;renderM3uResults();});
         }
     }
 
@@ -740,41 +831,36 @@ public class MainActivity extends AppCompatActivity {
 
     private List<RadioStation> parseM3u(InputStream input, String baseAddress) throws Exception {
         List<RadioStation> result = new ArrayList<>();
-        BufferedReader reader = new BufferedReader(new InputStreamReader(input, java.nio.charset.StandardCharsets.UTF_8));
-        String line;
+        BufferedReader reader = new BufferedReader(new InputStreamReader(input, java.nio.charset.StandardCharsets.UTF_8), 65536);
+        String item;
         String pendingName = null;
         String pendingGroup = "Autres";
-        boolean hlsManifest = false;
-        List<String> lines = new ArrayList<>();
-        while ((line = reader.readLine()) != null) lines.add(line.trim());
-        for (String item : lines) {
-            if (item.startsWith("#EXT-X-")) { hlsManifest = true; break; }
-        }
-        if (hlsManifest) {
-            result.add(new RadioStation("Flux M3U8", baseAddress, "M3U8"));
-            return result;
-        }
-        for (String item : lines) {
-            if (item.isEmpty()) continue;
-            if (item.startsWith("#EXTINF:")) {
-                int comma = item.indexOf(',');
-                pendingName = comma >= 0 && comma + 1 < item.length() ? item.substring(comma + 1).trim() : "Chaîne M3U";
+        while ((item = reader.readLine()) != null) {
+            item=item.trim();
+            if(item.isEmpty()) continue;
+            if(item.startsWith("#EXT-X-")) {
+                result.clear();
+                result.add(new RadioStation("Flux M3U8",baseAddress,"M3U8"));
+                return result;
+            }
+            if(item.startsWith("#EXTINF:")) {
+                int comma=item.indexOf(',');
+                pendingName=comma>=0&&comma+1<item.length()?item.substring(comma+1).trim():"Chaîne M3U";
                 int groupAt=item.indexOf("group-title=");
-                if(groupAt>=0) { int q1=item.indexOf('"',groupAt); int q2=q1>=0?item.indexOf('"',q1+1):-1; pendingGroup=q1>=0&&q2>q1?item.substring(q1+1,q2):"Autres"; }
+                if(groupAt>=0) { int q1=item.indexOf('"',groupAt);int q2=q1>=0?item.indexOf('"',q1+1):-1;pendingGroup=q1>=0&&q2>q1?item.substring(q1+1,q2):"Autres"; }
                 else pendingGroup="Autres";
-            } else if (item.startsWith("#EXTGRP:")) {
+            } else if(item.startsWith("#EXTGRP:")) {
                 pendingGroup=item.substring(8).trim();
-            } else if (!item.startsWith("#")) {
-                String stream = item;
-                try { stream = new URL(new URL(baseAddress), item).toString(); } catch (Exception ignored) {}
-                String name = pendingName == null || pendingName.isEmpty() ? "Radio M3U " + (result.size() + 1) : pendingName;
-                result.add(new RadioStation(name, stream, pendingGroup));
-                pendingName = null; pendingGroup="Autres";
+            } else if(!item.startsWith("#")) {
+                String stream=item;
+                try { stream=new URL(new URL(baseAddress),item).toString(); } catch(Exception ignored) {}
+                String name=pendingName==null||pendingName.isEmpty()?"Radio M3U "+(result.size()+1):pendingName;
+                result.add(new RadioStation(name,stream,pendingGroup));
+                pendingName=null;pendingGroup="Autres";
             }
         }
-        if (result.isEmpty() && (baseAddress.toLowerCase().contains(".m3u8"))) {
-            result.add(new RadioStation("Flux M3U8", baseAddress));
-        }
+        if(result.isEmpty()&&baseAddress.toLowerCase(java.util.Locale.ROOT).contains(".m3u8"))
+            result.add(new RadioStation("Flux M3U8",baseAddress));
         return result;
     }
 
