@@ -649,8 +649,9 @@ public class MainActivity extends AppCompatActivity {
             if (item.startsWith("#EXTINF:")) {
                 int comma = item.indexOf(',');
                 pendingName = comma >= 0 && comma + 1 < item.length() ? item.substring(comma + 1).trim() : "Chaîne M3U";
-                java.util.regex.Matcher matcher=java.util.regex.Pattern.compile("group-title=\\"([^\\"]+)\\"").matcher(item);
-                pendingGroup=matcher.find()?matcher.group(1):"Autres";
+                int groupAt=item.indexOf("group-title=");
+                if(groupAt>=0) { int q1=item.indexOf('"',groupAt); int q2=q1>=0?item.indexOf('"',q1+1):-1; pendingGroup=q1>=0&&q2>q1?item.substring(q1+1,q2):"Autres"; }
+                else pendingGroup="Autres";
             } else if (item.startsWith("#EXTGRP:")) {
                 pendingGroup=item.substring(8).trim();
             } else if (!item.startsWith("#")) {
