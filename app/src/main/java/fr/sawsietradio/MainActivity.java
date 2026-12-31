@@ -191,14 +191,19 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout.LayoutParams actionp = params(-1, dp(46));
         actionp.topMargin = dp(14);
         actionp.bottomMargin = dp(18);
-        TextView m3u = actionButton("＋  IMPORTER M3U", true);
+        TextView m3u = actionButton("M3U", true);
         actions.addView(m3u, new LinearLayout.LayoutParams(0, -1, 1));
-        TextView add = actionButton("＋  AJOUTER", false);
+        TextView youtube = actionButton("▶  YOUTUBE", false);
+        LinearLayout.LayoutParams ytp = new LinearLayout.LayoutParams(0, -1, 1);
+        ytp.leftMargin = dp(7);
+        actions.addView(youtube, ytp);
+        TextView add = actionButton("+ RADIO", false);
         LinearLayout.LayoutParams addp = new LinearLayout.LayoutParams(0, -1, 1);
-        addp.leftMargin = dp(8);
+        addp.leftMargin = dp(7);
         actions.addView(add, addp);
         root.addView(actions, actionp);
         m3u.setOnClickListener(v -> showM3uDialog());
+        youtube.setOnClickListener(v -> showYouTubeDialog());
         add.setOnClickListener(v -> showAddDialog());
 
         LinearLayout heading = new LinearLayout(this);
