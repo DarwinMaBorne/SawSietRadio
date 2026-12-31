@@ -322,13 +322,13 @@ public class MainActivity extends AppCompatActivity {
     private void loadFavorites() {
         String saved = preferences.getString("favorites", "");
         if (!saved.isEmpty()) {
-            for (String url : saved.split("\\n")) if (!url.isEmpty()) favorites.add(url);
+            for (String url : saved.split("\n")) if (!url.isEmpty()) favorites.add(url);
         }
     }
 
     private void saveFavorites() {
         StringBuilder value = new StringBuilder();
-        for (String url : favorites) value.append(url).append("\\n");
+        for (String url : favorites) value.append(url).append("\n");
         preferences.edit().putString("favorites", value.toString()).apply();
     }
 
