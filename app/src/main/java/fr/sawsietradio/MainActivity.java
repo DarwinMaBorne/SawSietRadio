@@ -206,7 +206,11 @@ public class MainActivity extends AppCompatActivity {
         actionp.bottomMargin = dp(18);
         TextView music = actionButton("♫ LECTEUR", true);
         actions.addView(music, new LinearLayout.LayoutParams(0, -1, 1));
-        TextView youtube = actionButton("▶  YOUTUBE", false);
+        TextView m3u = actionButton("M3U", false);
+        LinearLayout.LayoutParams m3up = new LinearLayout.LayoutParams(0, -1, 1);
+        m3up.leftMargin = dp(5);
+        actions.addView(m3u, m3up);
+        TextView youtube = actionButton("▶ YT", false);
         LinearLayout.LayoutParams ytp = new LinearLayout.LayoutParams(0, -1, 1);
         ytp.leftMargin = dp(5);
         actions.addView(youtube, ytp);
@@ -216,6 +220,7 @@ public class MainActivity extends AppCompatActivity {
         actions.addView(add, addp);
         root.addView(actions, actionp);
         music.setOnClickListener(v -> openMusicLibrary());
+        m3u.setOnClickListener(v -> showM3uDialog());
         youtube.setOnClickListener(v -> showYouTubeDialog());
         add.setOnClickListener(v -> showAddDialog());
 
