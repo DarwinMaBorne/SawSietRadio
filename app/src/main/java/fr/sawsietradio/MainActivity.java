@@ -160,83 +160,6 @@ public class MainActivity extends AppCompatActivity {
         tagp.topMargin = dp(5); tagp.bottomMargin = dp(18);
         root.addView(tagline, tagp);
 
-        LinearLayout player = new LinearLayout(this);
-        player.setOrientation(LinearLayout.VERTICAL);
-        player.setPadding(dp(18), dp(18), dp(18), dp(16));
-        player.setBackground(gradient(new int[]{Color.rgb(20, 78, 75), Color.rgb(24, 39, 57)}, 24));
-
-        LinearLayout liveRow = new LinearLayout(this);
-        liveRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView liveDot = text("●", 10, GREEN, true);
-        liveRow.addView(liveDot);
-        TextView live = text("  LECTEUR EN DIRECT", 10, WHITE, true);
-        live.setLetterSpacing(0.08f);
-        liveRow.addView(live);
-        player.addView(liveRow);
-
-        nowPlaying = text("Choisissez une station", 21, WHITE, true);
-        LinearLayout.LayoutParams np = params(-1, -2); np.topMargin = dp(13);
-        player.addView(nowPlaying, np);
-        playbackStatus = text("PRÊT À ÉCOUTER", 9, Color.rgb(191, 211, 215), true);
-        playbackStatus.setLetterSpacing(0.08f);
-        LinearLayout.LayoutParams st = params(-1, -2); st.topMargin = dp(5);
-        player.addView(playbackStatus, st);
-
-        playPause = text("▶   ÉCOUTER", 13, BG, true);
-        playPause.setGravity(Gravity.CENTER);
-        playPause.setPadding(dp(16), dp(14), dp(16), dp(14));
-        playPause.setBackground(gradient(new int[]{GREEN, Color.rgb(91, 239, 190)}, 16));
-        LinearLayout.LayoutParams bp = params(-1, -2); bp.topMargin = dp(17);
-        player.addView(playPause, bp);
-        playPause.setOnClickListener(v -> togglePlayback());
-        LinearLayout trackControls = new LinearLayout(this);
-        trackControls.setGravity(Gravity.CENTER);
-        TextView previous = text("⏮ PRÉCÉDENT", 9, WHITE, true);
-        TextView next = text("SUIVANT ⏭", 9, WHITE, true);
-        previous.setPadding(dp(12), dp(7), dp(12), dp(7)); next.setPadding(dp(12), dp(7), dp(12), dp(7));
-        trackControls.addView(previous); trackControls.addView(next);
-        previous.setOnClickListener(v -> { if (controller != null && controller.hasPreviousMediaItem()) controller.seekToPreviousMediaItem(); });
-        next.setOnClickListener(v -> { if (controller != null && controller.hasNextMediaItem()) controller.seekToNextMediaItem(); });
-        LinearLayout.LayoutParams tcp = params(-1, dp(32)); tcp.topMargin = dp(3); player.addView(trackControls, tcp);
-
-        LinearLayout volumeRow = new LinearLayout(this);
-        volumeRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView vol = text("VOLUME", 9, Color.rgb(191, 211, 215), true);
-        volumeRow.addView(vol, params(dp(62), -2));
-        SeekBar volume = new SeekBar(this);
-        volume.setMax(100); volume.setProgress(80);
-        volume.setProgressTintList(android.content.res.ColorStateList.valueOf(GREEN));
-        volume.setThumbTintList(android.content.res.ColorStateList.valueOf(GREEN));
-        volumeRow.addView(volume, new LinearLayout.LayoutParams(0, dp(30), 1));
-        LinearLayout.LayoutParams vrp = params(-1, -2); vrp.topMargin = dp(10);
-        player.addView(volumeRow, vrp);
-        volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar b, int value, boolean user) {
-                if (user && controller != null) controller.setVolume(value / 100f);
-            }
-            public void onStartTrackingTouch(SeekBar b) {}
-            public void onStopTrackingTouch(SeekBar b) {}
-        });
-        root.addView(player);
-
-        LinearLayout actions = new LinearLayout(this);
-        actions.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams actionp = params(-1, dp(46));
-        actionp.topMargin = dp(14);
-        actionp.bottomMargin = dp(18);
-        TextView music = actionButton("♫ LECTEUR", true);
-        TextView radioTab = actionButton("◉ RADIO", false);
-        TextView m3u = actionButton("▤ M3U", false);
-        actions.addView(music, new LinearLayout.LayoutParams(0, -1, 1));
-        LinearLayout.LayoutParams rtp = new LinearLayout.LayoutParams(0, -1, 1); rtp.leftMargin = dp(6);
-        actions.addView(radioTab, rtp);
-        LinearLayout.LayoutParams m3up = new LinearLayout.LayoutParams(0, -1, 1); m3up.leftMargin = dp(6);
-        actions.addView(m3u, m3up);
-        root.addView(actions, actionp);
-        music.setOnClickListener(v -> openMusicLibrary());
-        radioTab.setOnClickListener(v -> renderStations());
-        m3u.setOnClickListener(v -> showM3uPage());
-
         LinearLayout heading = new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
         pageTitle = text("Mes radios", 20, WHITE, true);
@@ -260,13 +183,57 @@ public class MainActivity extends AppCompatActivity {
         scroll.addView(stationContainer);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        TextView footer = text("SAWSIETRADIO  •  MADE FOR MOROCCO", 8, MUTED, true);
-        footer.setGravity(Gravity.CENTER);
-        footer.setLetterSpacing(0.08f);
-        LinearLayout.LayoutParams fp = params(-1, dp(25)); fp.topMargin = dp(5);
-        root.addView(footer, fp);
+        // Compact persistent player above the bottom navigation.
+        LinearLayout miniPlayer = new LinearLayout(this);
+        miniPlayer.setGravity(Gravity.CENTER_VERTICAL);
+        miniPlayer.setPadding(dp(12), dp(8), dp(10), dp(8));
+        miniPlayer.setBackground(round(Color.rgb(48, 34, 83), 13));
+        LinearLayout miniInfo = new LinearLayout(this);
+        miniInfo.setOrientation(LinearLayout.VERTICAL);
+        miniInfo.setGravity(Gravity.CENTER_VERTICAL);
+        miniInfo.addView(nowPlaying = text("Aucune lecture", 12, WHITE, true));
+        miniInfo.addView(playbackStatus = text("PRÊT À ÉCOUTER", 9, MUTED, false));
+        miniPlayer.addView(miniInfo, new LinearLayout.LayoutParams(0, dp(42), 1));
+        playPause = text("▶", 17, WHITE, true);
+        playPause.setGravity(Gravity.CENTER);
+        playPause.setBackground(round(CARD2, 30));
+        miniPlayer.addView(playPause, params(dp(42), dp(42)));
+        playPause.setOnClickListener(v -> togglePlayback());
+        LinearLayout.LayoutParams miniParams = params(-1, dp(58));
+        miniParams.topMargin = dp(7);
+        root.addView(miniPlayer, miniParams);
+
+        LinearLayout bottomNav = new LinearLayout(this);
+        bottomNav.setGravity(Gravity.CENTER);
+        bottomNav.setPadding(0, dp(5), 0, dp(2));
+        bottomNav.setBackgroundColor(BG);
+        TextView musicTab = navButton("◉", "Lecteur", true);
+        TextView radioTab = navButton("◉", "Radio", false);
+        TextView m3uTab = navButton("☷", "M3U", false);
+        bottomNav.addView(musicTab, new LinearLayout.LayoutParams(0, dp(52), 1));
+        bottomNav.addView(radioTab, new LinearLayout.LayoutParams(0, dp(52), 1));
+        bottomNav.addView(m3uTab, new LinearLayout.LayoutParams(0, dp(52), 1));
+        musicTab.setOnClickListener(v -> { setNavSelection(musicTab, radioTab, m3uTab); openMusicLibrary(); });
+        radioTab.setOnClickListener(v -> { setNavSelection(radioTab, musicTab, m3uTab); renderStations(); });
+        m3uTab.setOnClickListener(v -> { setNavSelection(m3uTab, musicTab, radioTab); showM3uPage(); });
+        root.addView(bottomNav, params(-1, dp(54)));
+
         setContentView(root);
         renderStations();
+    }
+
+    private TextView navButton(String symbol, String label, boolean selected) {
+        TextView button = text(symbol + "\\n" + label, 10, selected ? GREEN : MUTED, true);
+        button.setGravity(Gravity.CENTER);
+        button.setLineSpacing(0, 0.9f);
+        button.setPadding(0, dp(3), 0, 0);
+        return button;
+    }
+
+    private void setNavSelection(TextView selected, TextView other1, TextView other2) {
+        selected.setTextColor(GREEN);
+        other1.setTextColor(MUTED);
+        other2.setTextColor(MUTED);
     }
 
     private TextView actionButton(String label, boolean primary) {
