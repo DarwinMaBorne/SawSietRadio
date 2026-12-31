@@ -84,8 +84,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private static class RadioStation {
-        String name, url;
-        RadioStation(String name, String url) { this.name = name; this.url = url; }
+        String name, url, group;
+        RadioStation(String name, String url) { this(name, url, "RADIO"); }
+        RadioStation(String name, String url, String group) { this.name=name; this.url=url; this.group=group==null||group.trim().isEmpty()?"Autres":group.trim(); }
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -179,6 +180,15 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout.LayoutParams bp = params(-1, -2); bp.topMargin = dp(17);
         player.addView(playPause, bp);
         playPause.setOnClickListener(v -> togglePlayback());
+        LinearLayout trackControls = new LinearLayout(this);
+        trackControls.setGravity(Gravity.CENTER);
+        TextView previous = text("⏮ PRÉCÉDENT", 9, WHITE, true);
+        TextView next = text("SUIVANT ⏭", 9, WHITE, true);
+        previous.setPadding(dp(12), dp(7), dp(12), dp(7)); next.setPadding(dp(12), dp(7), dp(12), dp(7));
+        trackControls.addView(previous); trackControls.addView(next);
+        previous.setOnClickListener(v -> { if (controller != null && controller.hasPreviousMediaItem()) controller.seekToPreviousMediaItem(); });
+        next.setOnClickListener(v -> { if (controller != null && controller.hasNextMediaItem()) controller.seekToNextMediaItem(); });
+        LinearLayout.LayoutParams tcp = params(-1, dp(32)); tcp.topMargin = dp(3); player.addView(trackControls, tcp);
 
         LinearLayout volumeRow = new LinearLayout(this);
         volumeRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -221,7 +231,7 @@ public class MainActivity extends AppCompatActivity {
         actions.addView(add, addp);
         root.addView(actions, actionp);
         music.setOnClickListener(v -> openMusicLibrary());
-        m3u.setOnClickListener(v -> showM3uDialog());
+        m3u.setOnClickListener(v -> showM3uPage());
         youtube.setOnClickListener(v -> showYouTubeDialog());
         add.setOnClickListener(v -> showAddDialog());
 
@@ -359,13 +369,17 @@ public class MainActivity extends AppCompatActivity {
         nowPlaying.setText(station.name);
         playbackStatus.setText("CONNEXION AU FLUX…");
         playPause.setText("…  CONNEXION");
-        MediaMetadata metadata = new MediaMetadata.Builder().setTitle(station.name)
-                .setArtist("SawSietRadio").build();
-        MediaItem item = new MediaItem.Builder().setUri(Uri.parse(station.url))
-                .setMediaMetadata(metadata).build();
-        controller.setMediaItem(item);
-        controller.prepare();
-        controller.play();
+        List<RadioStation> radioQueue = new ArrayList<>();
+        for (RadioStation item : stations) if ("RADIO".equals(item.group)) radioQueue.add(item);
+        List<MediaItem> mediaItems = new ArrayList<>(); int selected = 0;
+        for (int i=0;i<radioQueue.size();i++) {
+            RadioStation item=radioQueue.get(i);
+            if (item.url.equals(station.url)) selected=i;
+            MediaMetadata metadata=new MediaMetadata.Builder().setTitle(item.name).setArtist("SawSietRadio").build();
+            mediaItems.add(new MediaItem.Builder().setUri(Uri.parse(item.url)).setMediaMetadata(metadata).build());
+        }
+        if(mediaItems.isEmpty()) return;
+        controller.setMediaItems(mediaItems,selected,0L); controller.prepare(); controller.play();
     }
 
     private void togglePlayback() {
@@ -534,6 +548,22 @@ public class MainActivity extends AppCompatActivity {
             }).show();
     }
 
+    private void showM3uPage() {
+        LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(dp(12),dp(6),dp(12),dp(6));
+        TextView count=text("Chaînes classées par pays ou groupe",10,GREEN,true);layout.addView(count);
+        List<RadioStation> channels=new ArrayList<>();
+        for(RadioStation st:stations)if(!"RADIO".equals(st.group))channels.add(st);
+        List<String> rows=new ArrayList<>();
+        for(RadioStation st:channels)rows.add("▣  "+st.group+"  /  "+st.name);
+        ListView list=new ListView(this);
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,rows);
+        list.setAdapter(adapter);list.setOnItemClickListener((p,v,pos,id)->playStation(channels.get(pos)));
+        layout.addView(list,new LinearLayout.LayoutParams(-1,dp(350)));
+        if(channels.isEmpty())layout.addView(text("Aucune chaîne importée. Importe un fichier M3U pour afficher les chaînes ici.",13,MUTED,false));
+        new AlertDialog.Builder(this).setTitle("▤  Bibliothèque M3U").setView(layout)
+            .setPositiveButton("Fermer",null).setNeutralButton("+ Importer M3U",(d,w)->showM3uDialog()).show();
+    }
+
     private void showM3uDialog() {
         EditText link = new EditText(this);
         link.setSingleLine(true);
@@ -588,6 +618,7 @@ public class MainActivity extends AppCompatActivity {
         BufferedReader reader = new BufferedReader(new InputStreamReader(input, java.nio.charset.StandardCharsets.UTF_8));
         String line;
         String pendingName = null;
+        String pendingGroup = "Autres";
         boolean hlsManifest = false;
         List<String> lines = new ArrayList<>();
         while ((line = reader.readLine()) != null) lines.add(line.trim());
@@ -602,13 +633,17 @@ public class MainActivity extends AppCompatActivity {
             if (item.isEmpty()) continue;
             if (item.startsWith("#EXTINF:")) {
                 int comma = item.indexOf(',');
-                pendingName = comma >= 0 && comma + 1 < item.length() ? item.substring(comma + 1).trim() : "Radio M3U";
+                pendingName = comma >= 0 && comma + 1 < item.length() ? item.substring(comma + 1).trim() : "Chaîne M3U";
+                java.util.regex.Matcher matcher=java.util.regex.Pattern.compile("group-title=\\"([^\\"]+)\\"").matcher(item);
+                pendingGroup=matcher.find()?matcher.group(1):"Autres";
+            } else if (item.startsWith("#EXTGRP:")) {
+                pendingGroup=item.substring(8).trim();
             } else if (!item.startsWith("#")) {
                 String stream = item;
                 try { stream = new URL(new URL(baseAddress), item).toString(); } catch (Exception ignored) {}
                 String name = pendingName == null || pendingName.isEmpty() ? "Radio M3U " + (result.size() + 1) : pendingName;
-                result.add(new RadioStation(name, stream));
-                pendingName = null;
+                result.add(new RadioStation(name, stream, pendingGroup));
+                pendingName = null; pendingGroup="Autres";
             }
         }
         if (result.isEmpty() && (baseAddress.toLowerCase().contains(".m3u8"))) {
@@ -624,8 +659,8 @@ public class MainActivity extends AppCompatActivity {
         }
         stations.addAll(imported);
         saveStations();
-        renderStations();
-        Toast.makeText(this, imported.size() + " station(s) M3U ajoutée(s)", Toast.LENGTH_LONG).show();
+        showM3uPage();
+        Toast.makeText(this, imported.size() + " chaîne(s) M3U ajoutée(s)", Toast.LENGTH_LONG).show();
     }
 
     @Override
@@ -697,7 +732,7 @@ public class MainActivity extends AppCompatActivity {
             JSONArray a = new JSONArray(preferences.getString("custom_radios", "[]"));
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
-                stations.add(new RadioStation(o.getString("name"), o.getString("url")));
+                stations.add(new RadioStation(o.getString("name"), o.getString("url"), o.optString("group","RADIO")));
             }
         } catch (Exception ignored) {}
     }
@@ -706,7 +741,7 @@ public class MainActivity extends AppCompatActivity {
         for (int i = DEFAULT_STATIONS.length; i < stations.size(); i++) {
             try {
                 JSONObject o = new JSONObject(); o.put("name", stations.get(i).name);
-                o.put("url", stations.get(i).url); a.put(o);
+                o.put("url", stations.get(i).url); o.put("group",stations.get(i).group); a.put(o);
             } catch (Exception ignored) {}
         }
         preferences.edit().putString("custom_radios", a.toString()).apply();
