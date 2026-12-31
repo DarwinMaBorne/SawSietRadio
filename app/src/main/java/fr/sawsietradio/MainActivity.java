@@ -77,9 +77,10 @@ public class MainActivity extends AppCompatActivity {
     private static final int PICK_M3U_FILE = 731;
     private static final int REQUEST_AUDIO_PERMISSION = 732;
     private final List<MusicTrack> musicTracks = new ArrayList<>();
+    private boolean musicCacheLoaded = false;
     private static class MusicTrack {
-        Uri uri; String title, artist, album;
-        MusicTrack(Uri uri, String title, String artist, String album) { this.uri=uri; this.title=title; this.artist=artist; this.album=album; }
+        Uri uri; String title, artist, album, folder;
+        MusicTrack(Uri uri, String title, String artist, String album, String folder) { this.uri=uri; this.title=title; this.artist=artist; this.album=album; this.folder=folder; }
     }
 
     private static class RadioStation {
@@ -394,7 +395,12 @@ public class MainActivity extends AppCompatActivity {
         }
     }
     private void showMusicLibraryDialog() {
-        Toast.makeText(this, "Recherche des musiques sur le téléphone et la carte SD…", Toast.LENGTH_SHORT).show();
+        if (!musicCacheLoaded) loadMusicCache();
+        if (!musicTracks.isEmpty()) { renderMusicDialog(); return; }
+        scanMusicLibrary();
+    }
+    private void scanMusicLibrary() {
+        Toast.makeText(this, "Recherche des dossiers musicaux…", Toast.LENGTH_SHORT).show();
         ExecutorService scanner = Executors.newSingleThreadExecutor();
         scanner.execute(() -> {
             List<MusicTrack> found = new ArrayList<>();
@@ -405,57 +411,107 @@ public class MainActivity extends AppCompatActivity {
                         queryMusicVolume(MediaStore.Audio.Media.getContentUri(volume), found, seen);
                 } else queryMusicVolume(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, found, seen);
             } catch (Exception ignored) {}
-            runOnUiThread(() -> { scanner.shutdown(); musicTracks.clear(); musicTracks.addAll(found); renderMusicDialog(); });
+            runOnUiThread(() -> { scanner.shutdown(); musicTracks.clear(); musicTracks.addAll(found); saveMusicCache(); renderMusicDialog(); Toast.makeText(this, found.size()+" titres mémorisés", Toast.LENGTH_SHORT).show(); });
         });
     }
     private void queryMusicVolume(Uri collection, List<MusicTrack> output, java.util.Set<String> seen) {
-        String[] projection = {MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM};
+        String[] projection = Build.VERSION.SDK_INT >= 29
+                ? new String[]{MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.RELATIVE_PATH}
+                : new String[]{MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DATA};
         try (Cursor cursor = getContentResolver().query(collection, projection, MediaStore.Audio.Media.IS_MUSIC + " != 0", null, MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC")) {
             if (cursor == null) return;
             int idCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID), titleCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE);
             int artistCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST), albumCol=cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM);
+            int pathCol=cursor.getColumnIndex(Build.VERSION.SDK_INT >= 29 ? MediaStore.Audio.Media.RELATIVE_PATH : MediaStore.Audio.Media.DATA);
             while (cursor.moveToNext()) {
                 Uri item=android.content.ContentUris.withAppendedId(collection,cursor.getLong(idCol));
                 if (!seen.add(item.toString())) continue;
                 String title=cursor.getString(titleCol), artist=cursor.getString(artistCol), album=cursor.getString(albumCol);
-                output.add(new MusicTrack(item,title==null?"Titre inconnu":title,artist==null||artist.equals("<unknown>")?"Artiste inconnu":artist,album==null||album.equals("<unknown>")?"":album));
+                String path=pathCol>=0?cursor.getString(pathCol):null;
+                String folder=musicFolderName(path);
+                output.add(new MusicTrack(item,title==null?"Titre inconnu":title,artist==null||artist.equals("<unknown>")?"Artiste inconnu":artist,album==null||album.equals("<unknown>")?"":album,folder));
             }
         } catch (Exception ignored) {}
     }
+    private String musicFolderName(String path) {
+        if(path==null||path.trim().isEmpty()) return "Musique";
+        String p=path.replace("\\","/");
+        while(p.endsWith("/")) p=p.substring(0,p.length()-1);
+        int slash=p.lastIndexOf("/");
+        String folder=slash>=0?p.substring(slash+1):p;
+        return folder.isEmpty()?"Musique":folder;
+    }
+    private void loadMusicCache() {
+        musicCacheLoaded=true;
+        try {
+            JSONArray a=new JSONArray(preferences.getString("music_cache","[]"));
+            for(int i=0;i<a.length();i++) {
+                JSONObject o=a.getJSONObject(i);
+                musicTracks.add(new MusicTrack(Uri.parse(o.getString("uri")),o.getString("title"),o.optString("artist","Artiste inconnu"),o.optString("album",""),o.optString("folder","Musique")));
+            }
+        } catch(Exception ignored) {}
+    }
+    private void saveMusicCache() {
+        JSONArray a=new JSONArray();
+        try {
+            for(MusicTrack t:musicTracks) {
+                JSONObject o=new JSONObject();o.put("uri",t.uri.toString());o.put("title",t.title);o.put("artist",t.artist);o.put("album",t.album);o.put("folder",t.folder);a.put(o);
+            }
+            preferences.edit().putString("music_cache",a.toString()).apply();
+        } catch(Exception ignored) {}
+    }
     private void renderMusicDialog() {
-        LinearLayout layout=new LinearLayout(this); layout.setOrientation(LinearLayout.VERTICAL); layout.setPadding(dp(12),dp(6),dp(12),dp(6));
-        EditText search=new EditText(this); search.setSingleLine(true); search.setHint("Rechercher titre / artiste / album"); layout.addView(search);
-        TextView count=text(musicTracks.size()+" TITRES TROUVÉS",10,GREEN,true); layout.addView(count);
-        ListView list=new ListView(this); ArrayList<MusicTrack> shown=new ArrayList<>(musicTracks);
-        ArrayAdapter<MusicTrack> adapter=new ArrayAdapter<MusicTrack>(this,android.R.layout.simple_list_item_2,android.R.id.text1,shown) {
+        Map<String,List<MusicTrack>> folders=new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for(MusicTrack t:musicTracks) {
+            if(!folders.containsKey(t.folder))folders.put(t.folder,new ArrayList<>());
+            folders.get(t.folder).add(t);
+        }
+        LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(dp(12),dp(6),dp(12),dp(6));
+        TextView count=text(musicTracks.size()+" TITRES • "+folders.size()+" DOSSIERS",10,GREEN,true);layout.addView(count);
+        ListView list=new ListView(this);
+        List<String> names=new ArrayList<>(folders.keySet());
+        ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_2,android.R.id.text1,names) {
             @Override public android.view.View getView(int position,android.view.View convertView,android.view.ViewGroup parent) {
                 android.view.View row=super.getView(position,convertView,parent);
-                TextView t1=row.findViewById(android.R.id.text1), t2=row.findViewById(android.R.id.text2);
-                t1.setTextColor(WHITE); t2.setTextColor(MUTED); MusicTrack track=getItem(position);
-                if(track!=null){t1.setText(track.title);t2.setText(track.artist+(track.album.isEmpty()?"":" • "+track.album));}
-                return row;
+                TextView t1=row.findViewById(android.R.id.text1),t2=row.findViewById(android.R.id.text2);
+                String name=getItem(position);t1.setText(name);t1.setTextColor(WHITE);t2.setText(folders.get(name).size()+" morceaux");t2.setTextColor(MUTED);return row;
             }
         };
-        list.setAdapter(adapter); list.setOnItemClickListener((p,v,pos,id)->playMusicTrack(shown.get(pos)));
+        list.setAdapter(adapter);
+        list.setOnItemClickListener((p,v,pos,id)->showFolderPlaylist(names.get(pos),folders.get(names.get(pos))));
         layout.addView(list,new LinearLayout.LayoutParams(-1,dp(390)));
-        search.addTextChangedListener(new android.text.TextWatcher(){
-            public void beforeTextChanged(CharSequence s,int st,int c,int a){}
-            public void onTextChanged(CharSequence value,int start,int before,int countChanged){
-                String q=value.toString().toLowerCase(java.util.Locale.ROOT); shown.clear();
-                for(MusicTrack track:musicTracks) if(track.title.toLowerCase(java.util.Locale.ROOT).contains(q)||track.artist.toLowerCase(java.util.Locale.ROOT).contains(q)||track.album.toLowerCase(java.util.Locale.ROOT).contains(q)) shown.add(track);
-                count.setText(shown.size()+" TITRES"); adapter.notifyDataSetChanged();
+        if(names.isEmpty())layout.addView(text("Aucun dossier musical trouvé.",13,MUTED,false));
+        new AlertDialog.Builder(this).setTitle("♫  Mes dossiers musicaux").setView(layout)
+            .setPositiveButton("Fermer",null).setNeutralButton("Scanner à nouveau",(d,w)->{musicTracks.clear();preferences.edit().remove("music_cache").apply();scanMusicLibrary();}).show();
+    }
+    private void showFolderPlaylist(String folder,List<MusicTrack> tracks) {
+        LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(dp(10),dp(4),dp(10),dp(4));
+        TextView count=text(tracks.size()+" MORCEAUX",10,GREEN,true);layout.addView(count);
+        ListView list=new ListView(this);
+        ArrayAdapter<MusicTrack> adapter=new ArrayAdapter<MusicTrack>(this,android.R.layout.simple_list_item_2,android.R.id.text1,tracks) {
+            @Override public android.view.View getView(int position,android.view.View convertView,android.view.ViewGroup parent) {
+                android.view.View row=super.getView(position,convertView,parent);
+                TextView t1=row.findViewById(android.R.id.text1),t2=row.findViewById(android.R.id.text2);
+                MusicTrack t=getItem(position);t1.setText(t.title);t1.setTextColor(WHITE);t2.setText(t.artist);t2.setTextColor(MUTED);return row;
             }
-            public void afterTextChanged(android.text.Editable e){}
-        });
-        if(musicTracks.isEmpty()){count.setText("AUCUNE MUSIQUE TROUVÉE");layout.addView(text("Vérifie que tes fichiers sont enregistrés dans Musique ou sur la carte SD.",13,MUTED,false));}
-        new AlertDialog.Builder(this).setTitle("♫  Ma bibliothèque musicale").setView(layout).setPositiveButton("Fermer",null).setNeutralButton("Actualiser",(d,w)->showMusicLibraryDialog()).show();
+        };
+        list.setAdapter(adapter);list.setOnItemClickListener((p,v,pos,id)->playMusicQueue(tracks,pos));
+        layout.addView(list,new LinearLayout.LayoutParams(-1,dp(390)));
+        new AlertDialog.Builder(this).setTitle("♫  "+folder).setView(layout)
+            .setPositiveButton("Fermer",null).setNeutralButton("▶ Tout lire",(d,w)->playMusicQueue(tracks,0)).show();
     }
-    private void playMusicTrack(MusicTrack track) {
-        if(controller==null){Toast.makeText(this,"Le lecteur démarre, réessaie dans un instant.",Toast.LENGTH_SHORT).show();return;}
-        nowPlaying.setText(track.title); playbackStatus.setText("MUSIQUE LOCALE • "+track.artist);
-        MediaMetadata metadata=new MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album).build();
-        controller.setMediaItem(new MediaItem.Builder().setUri(track.uri).setMediaMetadata(metadata).build()); controller.prepare(); controller.play();
+    private void playMusicQueue(List<MusicTrack> tracks,int start) {
+        if(controller==null||tracks.isEmpty())return;
+        List<MediaItem> items=new ArrayList<>();
+        for(MusicTrack t:tracks) {
+            MediaMetadata md=new MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setAlbumTitle(t.album).build();
+            items.add(new MediaItem.Builder().setUri(t.uri).setMediaMetadata(md).build());
+        }
+        MusicTrack current=tracks.get(start);nowPlaying.setText(current.title);playbackStatus.setText("MUSIQUE LOCALE • "+current.artist);
+        controller.setMediaItems(items,start,0L);controller.prepare();controller.play();
     }
+
+    private void playMusicTrack(MusicTrack track) { playMusicQueue(java.util.Collections.singletonList(track),0); }
 
     private void showAddDialog() {
         LinearLayout form = new LinearLayout(this);
