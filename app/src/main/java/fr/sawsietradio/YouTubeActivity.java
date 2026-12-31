@@ -43,10 +43,16 @@ public class YouTubeActivity extends AppCompatActivity {
         title.setTextSize(17);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        Button close = new Button(this);
-        close.setText("FERMER");
+        TextView close = new TextView(this);
+        close.setText("×");
+        close.setTextColor(Color.WHITE);
+        close.setTextSize(30);
+        close.setGravity(Gravity.CENTER);
+        close.setBackground(makeCloseBackground());
+        close.setContentDescription("Fermer la vidéo");
         close.setOnClickListener(v -> finish());
-        bar.addView(close);
+        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(44, 44);
+        bar.addView(close, closeParams);
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
 
         webView = new WebView(this);
